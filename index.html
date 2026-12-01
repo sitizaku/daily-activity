@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Daily Activity</title>
+<link rel="icon" type="image/png" href="ikon-192.png">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Daily Activity">
+<meta name="theme-color" content="#eef2f3">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Layout: satu kolom. Tanggal, kesimpulan persen, 7 hari terakhir, tambah, daftar. Baris diwarnai penuh menurut status. */
+:root{
+  --bg:#eef2f3; --surface:#ffffff; --ink:#12262b; --muted:#566a70; --line:#d3dde0; --accent:#0f4c5c; --on-accent:#ffffff;
+  --red:#c4302b; --red-bg:#fde6e3; --red-ink:#8f1d19; --on-red:#ffffff;
+  --yel:#f0b90b; --yel-bg:#fdf2c9; --yel-ink:#6b4e00; --on-yel:#2b2000;
+  --grn:#1b7f45; --grn-bg:#dcf3e4; --grn-ink:#0f5a2f; --on-grn:#ffffff;
+  --font:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0d1719; --surface:#152326; --ink:#e7f0f1; --muted:#9db1b6; --line:#2a3d41; --accent:#7cc7d8; --on-accent:#06222a;
+  --red:#ef6a62; --red-bg:#3b1d1c; --red-ink:#ffb9b3; --on-red:#2b0504;
+  --yel:#f2c53a; --yel-bg:#382e10; --yel-ink:#f8dc82; --on-yel:#2b2000;
+  --grn:#4cc07d; --grn-bg:#15331f; --grn-ink:#a5e6bf; --on-grn:#04210f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1719; --surface:#152326; --ink:#e7f0f1; --muted:#9db1b6; --line:#2a3d41; --accent:#7cc7d8; --on-accent:#06222a;
+  --red:#ef6a62; --red-bg:#3b1d1c; --red-ink:#ffb9b3; --on-red:#2b0504;
+  --yel:#f2c53a; --yel-bg:#382e10; --yel-ink:#f8dc82; --on-yel:#2b2000;
+  --grn:#4cc07d; --grn-bg:#15331f; --grn-ink:#a5e6bf; --on-grn:#04210f; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.5}
+.wrap{max-width:760px;margin:0 auto;padding-block:24px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:22px}
+.wrap>*{min-width:0}
+h1,h2,p,ul{margin:0}
+ul{padding:0;list-style:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.muted{color:var(--muted)}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+header>div:first-child{min-width:0}
+.app{font-size:14px;font-weight:600;color:var(--muted)}
+h1{font-size:clamp(24px,6vw,34px);font-weight:800;line-height:1.15;letter-spacing:-.02em;text-wrap:balance}
+.hijri{font-size:14px;color:var(--muted)}
+.nav{display:flex;gap:6px}
+.btn{min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-weight:600;font-size:14px}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn.main{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.sum{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:14px}
+.sumtop{display:flex;gap:8px 20px;align-items:center;flex-wrap:wrap}
+.pct{font-size:clamp(56px,16vw,84px);font-weight:800;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.say{flex:1 1 240px;min-width:0}
+.say b{display:block;font-size:18px;font-weight:700;line-height:1.35}
+.bar{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--line)}
+.bar i{display:block}
+.bar .g,.dot.g{background:var(--grn)}.bar .y,.dot.y{background:var(--yel)}.bar .r,.dot.r{background:var(--red)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:14px;font-variant-numeric:tabular-nums}
+.legend span{display:flex;align-items:center;gap:7px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.legend .btn{margin-left:auto}
+.strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.day{display:grid;gap:4px;justify-items:center;padding:8px 2px;border:1px solid transparent;border-radius:10px;background:none;font-size:13px;line-height:1.2;font-variant-numeric:tabular-nums}
+.day:hover{background:var(--surface)}
+.day[aria-pressed="true"]{background:var(--surface);border-color:var(--accent)}
+.day strong{font-size:16px}
+.day em{font-style:normal;font-size:12px;font-weight:700}
+.day em.g{color:var(--grn-ink)}.day em.y{color:var(--yel-ink)}.day em.r{color:var(--red-ink)}.day em.n{color:var(--muted);font-weight:500}
+form.add{display:grid;gap:8px}
+.addrow{display:flex;gap:8px;flex-wrap:wrap}
+textarea.field{flex:1 1 260px;padding-block:11px;min-height:72px;max-height:260px;resize:vertical;line-height:1.5;font:inherit;color:inherit}
+.addbtn{display:flex;gap:8px;flex:0 1 auto}
+.mic{display:inline-flex;gap:8px;align-items:center;justify-content:center}
+.mic svg{width:18px;height:18px;flex:none}
+.mic[aria-pressed="true"]{background:var(--red);border-color:var(--red);color:var(--on-red)}
+.hint{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.field{flex:1;min-width:0;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.field::placeholder{color:var(--muted);opacity:1}
+.addrow .btn{min-height:48px}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;min-height:32px;width:fit-content}
+.chk input{width:18px;height:18px;accent-color:var(--accent)}
+.group{display:grid;gap:8px}
+.group+.group{margin-top:22px}
+h2{font-size:16px;font-weight:700}
+.task{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:12px 14px;border-radius:12px}
+.task.r{background:var(--red-bg)}.task.y{background:var(--yel-bg)}.task.g{background:var(--grn-bg)}
+.txt{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.txt .t{font-weight:600}
+.task.g .t{text-decoration:line-through;text-decoration-thickness:1px}
+.txt small{display:block;font-size:13px}
+.task.r small{color:var(--red-ink)}.task.y small{color:var(--yel-ink)}.task.g small{color:var(--grn-ink)}
+.ctl{display:flex;gap:8px;align-items:center;flex:0 1 auto}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.seg button{border:0;background:none;min-height:44px;padding:0 13px;font-size:14px;font-weight:600}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button:focus-visible{outline-offset:-3px}
+.seg button.r[aria-pressed="true"]{background:var(--red);color:var(--on-red)}
+.seg button.y[aria-pressed="true"]{background:var(--yel);color:var(--on-yel)}
+.seg button.g[aria-pressed="true"]{background:var(--grn);color:var(--on-grn)}
+.more{border:0;background:none;min-width:40px;min-height:44px;border-radius:8px;font-weight:700;font-size:14px}
+.more:hover{background:var(--surface)}
+.panel{flex:1 1 100%;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.panel .field{flex:1 1 200px}
+.empty{padding:26px 18px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)}
+.empty b{display:block;color:var(--ink);font-size:17px}
+.note{padding:10px 14px;border-radius:8px;background:var(--yel-bg);color:var(--yel-ink);font-size:14px}
+textarea.copy{width:100%;min-height:150px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
+@media(max-width:560px){
+  .ctl{flex:1 1 100%}.seg{flex:1}.seg button{flex:1;padding:0 6px}
+  .legend .btn{margin-left:0;flex:1 1 100%}
+  .task{padding:12px}
+  textarea.field{flex-basis:100%}.addbtn{flex:1 1 100%}.addbtn .btn{flex:1}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+body{margin:0}
+[hidden]{display:none!important}
+.stack{display:grid;gap:22px}.stack>*{min-width:0}
+.login{max-width:420px;width:100%;margin:6vh auto 0}
+.login label{display:grid;gap:6px;font-size:14px;font-weight:600}
+.login .field{font-size:17px}
+.people{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-variant-numeric:tabular-nums;max-width:100%;overflow-wrap:anywhere}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.pinfield{display:grid;gap:6px}
+.pinbox{position:relative;display:flex;flex:1 1 200px;min-width:0}
+.pinbox .field{flex:1;width:100%;padding-right:54px}
+.eye{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:44px;height:44px;border:0;background:none;border-radius:8px;display:grid;place-items:center;color:var(--muted)}
+.eye svg{width:22px;height:22px}
+.eye[aria-pressed="true"]{color:var(--accent)}
+.eye[aria-pressed="true"] .slash{display:none}
+summary{font-weight:700;cursor:pointer;min-height:32px}
+details[open] summary{margin-bottom:12px}
+footer details.sum{display:block;padding:16px 20px}
+footer .group{margin-top:12px}
+.member{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;overflow-wrap:anywhere}
+.member .ctl{flex:0 1 auto}
+#pinout{margin-top:12px;font-weight:600}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="note" id="note" role="status" hidden></p>
+  <p class="empty" id="loading" hidden>Memuat pekerjaan…</p>
+  <form class="sum login" id="login">
+    <div><p class="app">Daily Activity</p><h1>Masuk</h1></div>
+    <label>Nama<input class="field" id="name" autocomplete="username" maxlength="40" required></label>
+    <div class="pinfield"><label for="pin">PIN (6 angka)</label><span class="pinbox"><input class="field" id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" required><button class="eye" type="button" aria-pressed="false" aria-label="Tampilkan PIN"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg></button></span></div>
+    <button class="btn main" id="loginbtn" type="submit">Masuk</button>
+    <p class="hint" id="loginmsg" role="status"></p>
+  </form>
+  <div class="stack" id="app" hidden>
+
+  <header>
+    <div>
+      <p class="app">Daily Activity</p>
+      <h1 id="date">&nbsp;</h1>
+      <p class="hijri" id="hijri"></p>
+    </div>
+    <div class="nav">
+      <button class="btn" id="prev" aria-label="Hari sebelumnya">←</button>
+      <button class="btn" id="today">Hari ini</button>
+      <button class="btn" id="next" aria-label="Hari berikutnya">→</button>
+    </div>
+  </header>
+
+
+  <section class="sum" aria-label="Kesimpulan pekerjaan">
+    <div class="sumtop">
+      <div class="pct" id="pct">–</div>
+      <div class="say"><b id="say">Memuat pekerjaan…</b><span class="muted" id="say2"></span></div>
+    </div>
+    <div class="bar" id="bar" aria-hidden="true"><i class="g"></i><i class="y"></i><i class="r"></i></div>
+    <div class="legend">
+      <span><i class="dot r"></i>Belum selesai <b id="nr">0</b></span>
+      <span><i class="dot y"></i>Proses <b id="ny">0</b></span>
+      <span><i class="dot g"></i>Selesai <b id="ng">0</b></span>
+      <button class="btn" id="copy" hidden>Salin laporan</button>
+    </div>
+    <textarea class="copy" id="copybox" readonly hidden aria-label="Teks laporan"></textarea>
+  </section>
+
+  <div class="people" id="people" role="group" aria-label="Pilih orang" hidden></div>
+
+  <nav class="strip" id="strip" aria-label="Tujuh hari"></nav>
+
+  <form class="add" id="add">
+    <div class="addrow">
+      <textarea class="field" id="title" rows="2" autocomplete="off" enterkeyhint="done" aria-label="Pekerjaan baru" aria-describedby="hint"></textarea>
+      <div class="addbtn">
+        <button class="btn mic" type="button" id="mic" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="mictext">Suara</span></button>
+        <button class="btn main" type="submit">Tambah</button>
+      </div>
+    </div>
+    <label class="chk"><input type="checkbox" id="daily">Ulangi setiap hari</label>
+    <p class="hint" id="hint" aria-live="polite"></p>
+  </form>
+
+  <main id="list"></main>
+
+  <footer class="stack">
+    <details id="team" class="sum" hidden>
+      <summary>Anggota</summary>
+      <form class="panel" id="addmember"><input class="field" id="mname" maxlength="40" placeholder="Nama anggota baru" aria-label="Nama anggota baru" required><button class="btn main" type="submit">Tambah anggota</button></form>
+      <p class="note" id="pinout" role="status" hidden></p>
+      <ul class="group" id="teamlist"></ul>
+    </details>
+    <details class="sum">
+      <summary>Ganti PIN</summary>
+      <form class="panel" id="changepin">
+        <span class="pinbox"><input class="field" id="oldpin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN lama" aria-label="PIN lama" autocomplete="current-password" required><button class="eye" type="button" aria-pressed="false" aria-label="Tampilkan PIN"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg></button></span>
+        <span class="pinbox"><input class="field" id="newpin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN baru" aria-label="PIN baru" autocomplete="new-password" required><button class="eye" type="button" aria-pressed="false" aria-label="Tampilkan PIN"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg></button></span>
+        <button class="btn main" type="submit">Simpan PIN</button>
+        <p class="hint" id="pinmsg" role="status"></p>
+      </form>
+    </details>
+    <div class="foot"><span class="muted" id="who"></span><button class="btn" id="logout" type="button">Keluar</button></div>
+  </footer>
+  </div>
+</div>
+<script>
+/* ---------- logika tanggal dan status ---------- */
+const pad=n=>String(n).padStart(2,"0");
+const keyOf=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const toDate=k=>{const[a,b,c]=k.split("-").map(Number);return new Date(a,b-1,c,12)};
+const shift=(k,n)=>{const d=toDate(k);d.setDate(d.getDate()+n);return keyOf(d)};
+const diff=(a,b)=>Math.round((toDate(b)-toDate(a))/864e5);
+// Pekerjaan biasa terbawa tiap hari sampai selesai. Rutinitas muncul baru setiap hari.
+function visible(t,D){
+  if(t.date>D)return false;
+  if(t.daily)return !t.ended||D<=t.ended;
+  return !t.done||t.done>=D;
+}
+// Status "proses" hanya berlaku pada hari ditandai, jadi besoknya kembali merah.
+function statusOn(t,D){
+  if(t.daily?!!(t.doneDays&&t.doneDays[D]):!!t.done&&t.done<=D)return"g";
+  return t.proc&&t.proc[D]?"y":"r";
+}
+function patchFor(t,D,s){
+  const p={proc:{[D]:s==="y"}};
+  if(t.daily)p.doneDays={[D]:s==="g"};
+  else if(s==="g")p.done=D;
+  else if(t.done===D)p.done=null;
+  return p;
+}
+function summary(tasks,D){
+  const c={r:0,y:0,g:0};
+  for(const t of tasks)if(visible(t,D))c[statusOn(t,D)]++;
+  c.n=c.r+c.y+c.g;c.pct=c.n?Math.floor(c.g/c.n*100):null;
+  return c;
+}
+// Ucapan "pekerjaan berikutnya" memulai baris baru.
+const splitSpoken=t=>t.replace(/[\s,.;]*(?:\bdan\s+)?\bpekerjaan (?:berikutnya|selanjutnya)\b[\s,.:;]*/gi,"\n").replace(/^\n+/,"");
+const linesOf=t=>t.split("\n").map(x=>x.trim()).filter(Boolean);
+/* ---------- akhir logika ---------- */
+const $=id=>document.getElementById(id);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const fmt=(k,o)=>new Intl.DateTimeFormat("id-ID",o).format(toDate(k));
+const LABEL={r:"Belum",y:"Proses",g:"Selesai"};
+const KEY="daily-activity-token";
+let token=null,today=keyOf(new Date()),D=today,tasks=[],ready=false,owner=false,me="",myId="",people=[],view="all",open=null,mode=null,busy=0,epoch=0;
+try{token=localStorage.getItem(KEY)}catch(e){}
+function keep(t){token=t;try{t?localStorage.setItem(KEY,t):localStorage.removeItem(KEY)}catch(e){}}
+function say(msg){$("note").textContent=msg||"";$("note").hidden=!msg}
+
+/* ---------- hubungan ke server ---------- */
+const API_URL="https://script.google.com/macros/s/AKfycby_wkdq0-4ez54rdf7Dwam0AWgeM2shJyFNro-VsVXQuCWmY6XhR6G_TrhHSbEktfMRVw/exec";
+const gas=()=>!!(window.google&&google.script&&google.script.run);
+function send(aksi,data){
+  if(!gas())return fetch(API_URL,{method:"POST",body:JSON.stringify({aksi,data:data||{},token})}).then(r=>{if(!r.ok)throw 0;return r.json()})
+    .catch(()=>{throw{kode:"internet",pesan:"Tidak tersambung. Periksa internet, lalu coba lagi."}})
+    .then(r=>{if(r&&r.ok)return r.data;throw r||{}});
+  return new Promise((res,rej)=>google.script.run
+    .withSuccessHandler(r=>r&&r.ok?res(r.data):rej(r||{}))
+    .withFailureHandler(()=>rej({kode:"internet",pesan:"Tidak tersambung. Periksa internet, lalu coba lagi."}))
+    .api({aksi,data:data||{},token}));
+}
+let chain=Promise.resolve();
+// Satu perintah pada satu waktu, supaya urutannya pasti.
+function act(aksi,data){
+  busy++;epoch++;
+  const p=chain.then(()=>send(aksi,data)).then(r=>{busy--;if(r.keadaan&&!busy)take(r.keadaan);say("");return r},e=>{busy--;problem(e);throw e});
+  chain=p.catch(()=>{});
+  return p;
+}
+function problem(e){
+  if(e.kode==="masuk"&&ready&&e.pesan&&/Silakan masuk/.test(e.pesan)){logout(e.pesan);return}
+  say(e.pesan||"Perubahan belum tersimpan. Coba lagi.");
+}
+function take(s){
+  const was=D===today;
+  today=s.today;if(was||!ready)D=today;
+  tasks=s.tasks;owner=s.saya.pemilik;me=s.saya.nama;myId=s.saya.id;people=s.orang;
+  if(view!=="all"&&!people.some(p=>p.id===view))view="all";
+ ready=true;
+  $("login").hidden=true;$("app").hidden=false;$("who").textContent="Masuk sebagai "+me;$("team").hidden=!owner;
+  render();
+}
+async function load(){
+  if(!token||busy)return;
+  const e0=epoch;
+  try{const s=await send("muat");if(!busy&&e0===epoch&&token)take(s);if($("note").dataset.net){say("");delete $("note").dataset.net}}
+  catch(e){
+    if(e.kode==="masuk")logout(ready?e.pesan:"");
+    else if(ready){say(e.pesan);$("note").dataset.net="1"}
+    else{$("loading").textContent=e.pesan||"Tidak tersambung. Muat ulang halaman."}
+  }
+}
+function logout(msg){
+  keep(null);ready=false;owner=false;tasks=[];people=[];view="all";open=null;$("list").textContent="";$("people").textContent="";epoch++;
+  if(speech&&listening)stopMic();
+  $("app").hidden=true;$("loading").hidden=true;$("login").hidden=false;$("teamlist").textContent="";$("pinout").hidden=true;$("pin").value="";hidePins();
+  $("loginmsg").textContent=msg||"";$("title").value="";$("copybox").hidden=true;$("copybox").value="";
+  say("");
+}
+$("login").onsubmit=async e=>{
+  e.preventDefault();
+  const b=$("loginbtn");b.disabled=true;$("loginmsg").textContent="Memeriksa…";
+  try{
+    const r=await send("masuk",{nama:$("name").value,pin:$("pin").value.trim()});
+    keep(r.token);$("pin").value="";hidePins();$("loginmsg").textContent="Memuat pekerjaan…";
+    take(await send("muat"));$("loginmsg").textContent="";
+  }catch(x){$("loginmsg").textContent=x.pesan||"Belum bisa masuk. Coba lagi."}
+  b.disabled=false;
+};
+function eyeSet(b,on){const f=b.parentNode.querySelector("input");f.type=on?"text":"password";b.setAttribute("aria-pressed",String(on));b.setAttribute("aria-label",on?"Sembunyikan PIN":"Tampilkan PIN")}
+const hidePins=()=>document.querySelectorAll(".eye").forEach(b=>eyeSet(b,false));
+document.querySelectorAll(".eye").forEach(b=>b.onclick=()=>eyeSet(b,b.getAttribute("aria-pressed")!=="true"));
+document.querySelectorAll(".pinbox input").forEach(f=>f.oninput=()=>{const v=f.value.replace(/\D/g,"");if(v!==f.value)f.value=v});
+$("logout").onclick=()=>logout("");
+
+/* ---------- pekerjaan ---------- */
+function setStatus(t,s){
+  const day=D,p=patchFor(t,day,s);
+  Object.assign(t.proc,p.proc);if(p.doneDays)Object.assign(t.doneDays,p.doneDays);if("done"in p)t.done=p.done;
+  t.last[day]=me;render();
+  act("status",{id:t.id,tanggal:day,status:s}).catch(()=>load());
+}
+function taskNode(t){
+  const s=statusOn(t,D),li=el("li","task "+s),tx=el("div","txt");
+  tx.append(el("div","t",t.title));
+  const late=diff(t.date,D),info=[];
+  if(t.daily)info.push("Setiap hari.");
+  else if(late>0){
+    info.push("Dari "+fmt(t.date,{weekday:"long",day:"numeric",month:"short"})+", terbawa "+late+" hari.");
+    if(t.proc[shift(D,-1)]&&s==="r")info.push("Kemarin sedang proses.");
+  }
+  if(t.last[D]&&s!=="r")info.push((s==="g"?"Selesai":"Proses")+" ditandai "+t.last[D]+".");
+  if(info.length)tx.append(el("small","",info.join(" ")));
+  li.append(tx);
+  const ctl=el("div","ctl"),seg=el("div","seg");
+  seg.setAttribute("role","group");seg.setAttribute("aria-label","Status: "+t.title);
+  for(const k of["r","y","g"]){
+    const b=el("button",k,LABEL[k]);b.type="button";b.id="s-"+k+"-"+t.id;
+    b.setAttribute("aria-pressed",String(k===s));b.disabled=D>today;
+    b.onclick=()=>{if(statusOn(t,D)!==k)setStatus(t,k)};
+    seg.append(b);
+  }
+  ctl.append(seg);
+  if(owner||t.who===myId){
+    const m=el("button","more","Ubah");m.type="button";m.id="m-"+t.id;
+    m.setAttribute("aria-expanded",String(open===t.id));
+    m.onclick=()=>{open=open===t.id?null:t.id;mode="edit";render()};
+    ctl.append(m);
+  }
+  li.append(ctl);
+  if(open===t.id){
+    const p=el("div","panel");
+    if(mode==="edit"){
+      const f=el("form","panel"),i=el("input","field");
+      i.id="edit-"+t.id;i.value=t.title;i.maxLength=500;i.setAttribute("aria-label","Nama pekerjaan");
+      const ok=el("button","btn main","Simpan"),del=el("button","btn",t.daily?"Hentikan":"Hapus");
+      ok.type="submit";del.type="button";
+      del.onclick=()=>{mode="del";render()};
+      f.onsubmit=e=>{e.preventDefault();const v=i.value.trim();open=null;if(v&&v!==t.title){t.title=v;act("ubah",{id:t.id,judul:v}).catch(()=>load())}render()};
+      f.append(i,ok);if(owner)f.append(del);p.append(f);
+    }else{
+      p.append(el("span","",t.daily?"Hentikan rutinitas ini mulai hari ini?":"Hapus pekerjaan ini dari daftar?"));
+      const y=el("button","btn",t.daily?"Ya, hentikan":"Ya, hapus"),n=el("button","btn","Batal");
+      y.type=n.type="button";
+      y.onclick=()=>{open=null;act("hapus",{id:t.id}).catch(()=>load());render()};
+      n.onclick=()=>{open=null;render()};
+      p.append(y,n);
+    }
+    li.append(p);
+  }
+  return li;
+}
+// Pemilik bisa memilih semua orang atau satu orang. Anggota hanya punya daftarnya sendiri.
+const shown=()=>owner&&view!=="all"?tasks.filter(t=>t.who===view):tasks;
+function drawPeople(){
+  const box=$("people");box.hidden=!owner||people.length<2;box.textContent="";
+  if(box.hidden)return;
+  const chip=(id,name)=>{
+    const s=summary(id==="all"?tasks:tasks.filter(t=>t.who===id),D),b=el("button","btn chip",name+(s.n?" "+s.pct+"%":""));
+    b.type="button";b.id="v-"+id;b.setAttribute("aria-pressed",String(view===id));
+    b.onclick=()=>{view=id;open=null;$("copybox").hidden=true;render()};
+    box.append(b);
+  };
+  chip("all","Semua");
+  people.filter(p=>p.aktif||tasks.some(t=>t.who===p.id)).forEach(p=>chip(p.id,p.nama));
+}
+function render(){
+  const isToday=D===today,mine=shown(),c=summary(mine,D);
+  $("date").textContent=fmt(D,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  try{$("hijri").textContent=new Intl.DateTimeFormat("id-ID-u-ca-islamic-umalqura",{day:"numeric",month:"long",year:"numeric"}).format(toDate(D))}catch(e){}
+  $("today").disabled=isToday;
+  const when=isToday?"hari ini":"pada hari itu";
+  if(ready){
+    $("pct").textContent=c.n?c.pct+"%":"–";
+    $("say").textContent=!c.n?"Belum ada pekerjaan "+(isToday?"hari ini.":"pada tanggal ini."):
+      c.g===c.n?"Alhamdulillah, semua "+c.n+" pekerjaan selesai.":c.g+" dari "+c.n+" pekerjaan selesai "+when+".";
+    const left=c.r+c.y;
+    $("say2").textContent=!left?"":D>today?"Pekerjaan yang belum selesai sebelumnya ikut muncul di tanggal ini.":isToday?left+" yang belum selesai akan muncul merah besok.":left+" belum selesai saat hari itu berakhir.";
+  }
+  const seg=$("bar").children;
+  ["g","y","r"].forEach((k,i)=>seg[i].style.width=(c.n?c[k]/c.n*100:0)+"%");
+  $("nr").textContent=c.r;$("ny").textContent=c.y;$("ng").textContent=c.g;
+  $("copy").hidden=!owner;$("copy").disabled=!c.n;
+
+  // Tujuh hari: hari ini di posisi ke-6 supaya besok terlihat.
+  const act=document.activeElement&&document.activeElement.id;
+  drawPeople();
+  let end=shift(today,1);
+  if(D>end)end=D;else if(D<shift(end,-6))end=shift(D,6);
+  const st=$("strip");st.textContent="";
+  for(let i=6;i>=0;i--){
+    const k=shift(end,-i),s=summary(mine,k),b=el("button","day");
+    b.type="button";b.id="d-"+k;b.setAttribute("aria-pressed",String(k===D));
+    const has=s.n&&k<=today;
+    b.append(el("span","",k===today?"Hari ini":fmt(k,{weekday:"short"})),el("strong","",toDate(k).getDate()),
+      el("em",has?(s.pct===100?"g":s.g||s.y?"y":"r"):"n",has?s.pct+"%":"–"));
+    b.onclick=()=>go(k);st.append(b);
+  }
+
+  $("add").hidden=D<today||owner&&view!=="all"&&view!==myId;
+  $("title").placeholder=isToday?"Tulis atau ucapkan pekerjaan hari ini":"Tulis atau ucapkan pekerjaan untuk "+fmt(D,{weekday:"long",day:"numeric",month:"short"});
+
+  const ed=open&&$("edit-"+open),draft=ed&&{v:ed.value,a:ed.selectionStart,b:ed.selectionEnd,f:document.activeElement===ed};
+  const list=$("list");list.textContent="";
+  const vis=mine.filter(t=>visible(t,D)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.at||0)-(b.at||0));
+  const carried=vis.filter(t=>!t.daily&&t.date<D),now=vis.filter(t=>t.daily||t.date===D);
+  const group=(name,arr)=>{if(!arr.length)return;const g=el("section","group"),u=el("ul","group");g.append(el("h2","",/%$/.test(name)?name:name+" ("+arr.length+")"));arr.forEach(t=>u.append(taskNode(t)));g.append(u);list.append(g)};
+  if(owner&&view==="all"&&people.length>1)for(const p of people){
+    const arr=vis.filter(t=>t.who===p.id),s=summary(arr,D);
+    if(arr.length)group(p.nama+": "+s.g+" dari "+s.n+" selesai, "+s.pct+"%",arr);
+  }else{
+    group("Terbawa dari hari sebelumnya",carried);
+    group(isToday?"Pekerjaan hari ini":"Pekerjaan tanggal ini",now);
+  }
+  if(ready&&!vis.length){
+    const e=el("div","empty");
+    e.append(el("b","",isToday?"Daftar hari ini masih kosong":"Tidak ada pekerjaan pada tanggal ini"));
+    if(!$("add").hidden)e.append(el("span","","Tulis atau ucapkan pekerjaan di kolom atas, lalu tekan Tambah."));
+    list.append(e);
+  }
+  if(draft){const n=$("edit-"+open);if(n){n.value=draft.v;if(draft.f){n.focus();n.setSelectionRange(draft.a,draft.b)}}}
+  if(act&&document.activeElement===document.body&&$(act))$(act).focus();
+}
+
+function go(k){if(listening)stopMic();D=k;open=null;$("copybox").hidden=true;render()}
+$("prev").onclick=()=>go(shift(D,-1));
+$("next").onclick=()=>go(shift(D,1));
+$("today").onclick=()=>go(today);
+function submitAdd(){
+  if(listening)stopMic();
+  const rows=linesOf($("title").value);
+  if(!rows.length){$("title").focus();return}
+  if(rows.some(x=>x.length>500)){say("Satu pekerjaan paling panjang 500 huruf. Pecah menjadi beberapa baris.");return}
+  if(rows.length>50){say("Paling banyak 50 pekerjaan sekali tambah.");return}
+  const items=rows.map(judul=>({id:Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,"0")).join(""),judul}));
+  const harian=$("daily").checked,tanggal=D;
+  $("title").value="";$("daily").checked=false;hint("Menyimpan…");
+  act("tambah",{tanggal,harian,items}).then(()=>hint("Tersimpan."),()=>{hint("Belum tersimpan. Tulisan dikembalikan ke kolom.");$("title").value=linesOf(rows.join("\n")+"\n"+$("title").value).join("\n");load()});
+}
+$("add").onsubmit=e=>{e.preventDefault();submitAdd()};
+$("title").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();submitAdd()}};
+
+/* ---------- suara ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const HINT="Satu baris satu pekerjaan. Saat memakai suara, ucapkan “pekerjaan berikutnya” untuk memulai baris baru.";
+const KEYBOARD="Di sini, pakai mikrofon di keyboard: ketuk kolom di atas, tekan ikon mikrofon, lalu bicara.";
+function hint(t){$("hint").textContent=t||(gas()||!SR?"Satu baris satu pekerjaan. "+KEYBOARD:HINT)}
+hint();
+let speech=null,listening=false;
+function micOn(on){$("mic").setAttribute("aria-pressed",String(on));$("mictext").textContent=on?"Berhenti":"Suara"}
+function stopMic(){listening=false;micOn(false);hint();const r=speech;speech=null;if(r)try{r.stop()}catch(e){}}
+function hear(text){const f=$("title"),v=f.value;f.value=splitSpoken(v?v+(/\s$/.test(v)?"":" ")+text.trim():text.trim()).replace(/\n +/g,"\n");f.scrollTop=f.scrollHeight}
+function listen(){
+  const r=new SR();speech=r;r.lang="id-ID";r.interimResults=true;r.continuous=false;
+  let quiet=true;
+  r.onresult=e=>{if(speech!==r&&listening)return;let tmp="";for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal){quiet=false;hear(x[0].transcript)}else tmp+=x[0].transcript}if(listening)hint(tmp?"Terdengar: "+tmp:"Mendengarkan. Silakan bicara.")};
+  r.onerror=e=>{if(speech!==r)return;
+    if(e.error==="no-speech"||e.error==="aborted"){stopMic();hint("Tidak terdengar suara. Tekan Suara untuk mencoba lagi.")}
+    else{stopMic();hint((e.error==="not-allowed"||e.error==="service-not-allowed"?"Mikrofon tidak diizinkan. ":"Suara tidak tersambung. ")+KEYBOARD)}};
+  r.onend=()=>{if(speech===r&&listening){if(quiet){stopMic()}else try{listen()}catch(e){stopMic()}}};
+  r.start();
+}
+$("mic").onclick=()=>{
+  if(!SR||gas()){hint(KEYBOARD);$("title").focus();return}
+  if(listening){stopMic();return}
+  listening=true;micOn(true);hint("Mendengarkan. Silakan bicara.");
+  try{listen()}catch(e){stopMic();hint(KEYBOARD)}
+};
+
+/* ---------- laporan ---------- */
+$("copy").onclick=async()=>{
+  const mine=shown(),c=summary(mine,D),nm=id=>(people.find(p=>p.id===id)||{}).nama,tag=t=>view==="all"&&people.length>1&&nm(t.who)?" ("+nm(t.who)+")":"",mark={g:"🟢",y:"🟡",r:"🔴"};
+  const text="Daily Activity "+fmt(D,{weekday:"long",day:"numeric",month:"long",year:"numeric"})+"\n"+
+    mine.filter(t=>visible(t,D)).map(t=>mark[statusOn(t,D)]+" "+t.title+tag(t)).join("\n")+
+    "\n\nSelesai "+c.g+" dari "+c.n+" ("+c.pct+"%). Proses "+c.y+". Belum "+c.r+".";
+  try{await navigator.clipboard.writeText(text);$("copy").textContent="Tersalin";setTimeout(()=>$("copy").textContent="Salin laporan",1800)}
+  catch(e){const b=$("copybox");b.value=text;b.hidden=false;b.focus();b.select()}
+};
+
+/* ---------- anggota dan PIN ---------- */
+let confirmId=null;
+function showPin(r){$("pinout").hidden=false;$("pinout").textContent="PIN "+r.nama+": "+r.pin+". Catat sekarang, PIN ini tidak ditampilkan lagi."}
+function drawTeam(arr){
+  const u=$("teamlist");u.textContent="";
+  for(const a of arr){
+    const li=el("li","member");li.append(el("span","",a.nama+(a.peran==="pemilik"?" (pemilik)":"")));
+    if(a.peran!=="pemilik"){
+      const x=el("div","ctl"),p=el("button","btn","PIN baru"),h=el("button","btn",confirmId===a.id?"Ya, keluarkan":"Keluarkan");
+      p.type=h.type="button";p.id="p-"+a.id;h.id="h-"+a.id;
+      p.onclick=()=>act("resetPin",{id:a.id}).then(showPin,()=>{});
+      h.onclick=()=>{if(confirmId!==a.id){confirmId=a.id;drawTeam(arr);return}confirmId=null;act("hapusAnggota",{id:a.id}).then(team,()=>{})};
+      x.append(p,h);li.append(x);
+    }
+    u.append(li);
+  }
+}
+const team=()=>act("anggota").then(r=>drawTeam(r.anggota),()=>{});
+$("team").ontoggle=()=>{if($("team").open&&owner){confirmId=null;team()}};
+$("addmember").onsubmit=e=>{
+  e.preventDefault();
+  act("tambahAnggota",{nama:$("mname").value}).then(r=>{$("mname").value="";showPin(r);return team()},()=>{});
+};
+$("changepin").onsubmit=e=>{
+  e.preventDefault();$("pinmsg").textContent="Menyimpan…";
+  act("gantiPin",{lama:$("oldpin").value.trim(),baru:$("newpin").value.trim()}).then(r=>{keep(r.token);$("oldpin").value=$("newpin").value="";hidePins();$("pinmsg").textContent="PIN sudah diganti."},x=>{$("pinmsg").textContent=x.pesan||"Belum tersimpan.";say("")});
+};
+
+setInterval(()=>{if(!document.hidden&&ready)load()},30000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&ready)load()});
+if(token){$("login").hidden=true;$("loading").hidden=false;load().then(()=>$("loading").hidden=ready||!token)}
+</script>
+</body>
+</html>
