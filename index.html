@@ -292,7 +292,7 @@ const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className
 const fmt=(k,o)=>new Intl.DateTimeFormat("id-ID",o).format(toDate(k));
 const LABEL={r:"Belum",y:"Proses",g:"Selesai"};
 const KEY="daily-activity-token";
-let token=null,today=keyOf(new Date()),D=today,tasks=[],ready=false,owner=false,me="",myId="",people=[],view="all",tab="harian",open=null,mode=null,busy=0,epoch=0;
+let token=null,today=keyOf(new Date()),D=today,tasks=[],ready=false,owner=false,me="",myId="",serverVoice=false,people=[],view="all",tab="harian",open=null,mode=null,busy=0,epoch=0;
 try{token=localStorage.getItem(KEY)}catch(e){}
 function keep(t){token=t;try{t?localStorage.setItem(KEY,t):localStorage.removeItem(KEY)}catch(e){}}
 function say(msg){$("note").textContent=msg||"";$("note").hidden=!msg}
@@ -324,11 +324,11 @@ function problem(e){
 function take(s){
   const was=D===today;
   today=s.today;if(was||!ready)D=today;
-  tasks=s.tasks;owner=s.saya.pemilik;me=s.saya.nama;myId=s.saya.id;people=s.orang;
+  tasks=s.tasks;serverVoice=!!s.suara;owner=s.saya.pemilik;me=s.saya.nama;myId=s.saya.id;people=s.orang;
   if(view!=="all"&&!people.some(p=>p.id===view))view="all";
  ready=true;
   $("login").hidden=true;$("app").hidden=false;$("who").textContent="Masuk sebagai "+me;$("team").hidden=!owner;
-  render();
+  render();hintIfIdle();
 }
 async function load(){
   if(!token||busy)return;
@@ -575,11 +575,12 @@ $("title").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.prev
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const HINT="Satu baris satu pekerjaan. Saat memakai suara, ucapkan “pekerjaan berikutnya” untuk memulai baris baru.";
 const KEYBOARD="Di sini, pakai mikrofon di keyboard: ketuk kolom di atas, tekan ikon mikrofon, lalu bicara.";
-function hint(t){$("hint").textContent=t||(gas()||!SR?"Satu baris satu pekerjaan. "+KEYBOARD:HINT)}
+const canRecord=()=>!gas()&&serverVoice&&!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)&&!!(window.AudioContext||window.webkitAudioContext);
+function hint(t){$("hint").textContent=t||(canRecord()?"Tekan Suara, sebutkan pekerjaannya, lalu tekan Berhenti. Untuk beberapa pekerjaan, ucapkan “pekerjaan berikutnya” di antaranya.":gas()||!SR?"Satu baris satu pekerjaan. "+KEYBOARD:HINT)}
 hint();
 let speech=null,listening=false;
 function micOn(on){$("mic").setAttribute("aria-pressed",String(on));$("mictext").textContent=on?"Berhenti":"Suara"}
-function stopMic(){listening=false;micOn(false);hint();const r=speech;speech=null;if(r)try{r.stop()}catch(e){}}
+function stopMic(){if(rec){finishRec(false);return}listening=false;micOn(false);hint();const r=speech;speech=null;if(r)try{r.stop()}catch(e){}}
 function hear(text){const f=$("title"),v=f.value;f.value=splitSpoken(v?v+(/\s$/.test(v)?"":" ")+text.trim():text.trim()).replace(/\n +/g,"\n");f.scrollTop=f.scrollHeight}
 function listen(){
   const r=new SR();speech=r;r.lang="id-ID";r.interimResults=true;r.continuous=false;
@@ -591,7 +592,69 @@ function listen(){
   r.onend=()=>{if(speech===r&&listening){if(quiet){stopMic()}else try{listen()}catch(e){stopMic()}}};
   r.start();
 }
+/* Rekam di halaman, lalu server mengubahnya menjadi tulisan. Berlaku di semua HP. */
+let rec=null,hinted=false;
+const MAX_REC=120;
+function hintIfIdle(){const k=String(canRecord());if(hinted!==k&&!listening&&!rec){hinted=k;hint()}}
+function recLabel(){if(rec)$("mictext").textContent="Berhenti "+Math.floor(rec.sec/60)+":"+String(rec.sec%60).padStart(2,"0")}
+function startRec(){
+  const C=window.AudioContext||window.webkitAudioContext,ctx=new C();
+  rec={ctx,chunks:[],sec:0,peak:0,rate:ctx.sampleRate};
+  const r=rec;listening=true;micOn(true);recLabel();hint("Menyalakan mikrofon…");
+  navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}}).then(stream=>{
+    if(rec!==r){stream.getTracks().forEach(x=>x.stop());return}
+    r.stream=stream;ctx.resume&&ctx.resume();
+    const src=ctx.createMediaStreamSource(stream),node=ctx.createScriptProcessor(4096,1,1);
+    node.onaudioprocess=e=>{const d=new Float32Array(e.inputBuffer.getChannelData(0));r.chunks.push(d);for(let i=0;i<d.length;i+=64){const v=Math.abs(d[i]);if(v>r.peak)r.peak=v}};
+    src.connect(node);node.connect(ctx.destination);r.node=node;r.src=src;
+    hint("Merekam. Silakan bicara, lalu tekan Berhenti.");
+    r.timer=setInterval(()=>{r.sec++;recLabel();if(r.sec>=MAX_REC)finishRec(true)},1000);
+  },e=>{
+    endRec(r);
+    hint((e&&e.name==="NotAllowedError"?"Mikrofon belum diizinkan. Izinkan mikrofon untuk halaman ini di pengaturan browser, lalu coba lagi. ":"Mikrofon tidak bisa dipakai. ")+KEYBOARD);
+  });
+}
+function endRec(r){
+  if(rec===r)rec=null;
+  clearInterval(r.timer);
+  try{r.src&&r.src.disconnect();r.node&&r.node.disconnect()}catch(e){}
+  if(r.stream)r.stream.getTracks().forEach(x=>x.stop());
+  try{r.ctx.close()}catch(e){}
+  listening=false;micOn(false);
+}
+function toWav(chunks,rate){
+  let n=0;for(const c of chunks)n+=c.length;
+  const all=new Float32Array(n);let o=0;for(const c of chunks){all.set(c,o);o+=c.length}
+  const out=16000,step=rate/out,len=Math.floor(n/step),buf=new DataView(new ArrayBuffer(44+len*2));
+  const w=(p,s)=>{for(let i=0;i<s.length;i++)buf.setUint8(p+i,s.charCodeAt(i))};
+  w(0,"RIFF");buf.setUint32(4,36+len*2,true);w(8,"WAVEfmt ");buf.setUint32(16,16,true);buf.setUint16(20,1,true);buf.setUint16(22,1,true);
+  buf.setUint32(24,out,true);buf.setUint32(28,out*2,true);buf.setUint16(32,2,true);buf.setUint16(34,16,true);w(36,"data");buf.setUint32(40,len*2,true);
+  for(let i=0;i<len;i++){
+    const a=Math.floor(i*step),b=Math.min(n,Math.floor((i+1)*step));let s=0;
+    for(let j=a;j<b;j++)s+=all[j];
+    const v=Math.max(-1,Math.min(1,b>a?s/(b-a):0));buf.setInt16(44+i*2,v<0?v*32768:v*32767,true);
+  }
+  return new Uint8Array(buf.buffer);
+}
+function toB64(u){let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
+function finishRec(auto){
+  const r=rec;if(!r)return;endRec(r);
+  if(!r.chunks.length||r.peak<0.01){hint("Tidak terdengar suara. Dekatkan HP ke mulut, lalu coba lagi.");return}
+  const b=$("mic");b.disabled=true;$("mictext").textContent="Menulis…";
+  hint((auto?"Rekaman dibatasi 2 menit. ":"")+"Mengubah suara menjadi tulisan…");
+  send("suara",{audio:toB64(toWav(r.chunks,r.rate))}).then(x=>{
+    const t=(x&&x.teks||"").trim();
+    if(!t){hint("Tidak ada kata yang terbaca. Coba bicara lebih jelas.");return}
+    const f=$("title");f.value=linesOf((f.value?f.value+"\n":"")+splitSpoken(t)).join("\n");f.scrollTop=f.scrollHeight;
+    hint("Periksa tulisannya, perbaiki jika perlu, lalu tekan Tambah.");
+  },e=>{
+    if(e&&e.kode==="masuk"){problem(e);return}
+    hint((e&&e.pesan)||"Suara belum bisa diubah menjadi tulisan. Coba lagi.");
+  }).finally(()=>{b.disabled=false;$("mictext").textContent="Suara"});
+}
 $("mic").onclick=()=>{
+  if(rec){finishRec(false);return}
+  if(canRecord()){startRec();return}
   if(!SR||gas()){hint(KEYBOARD);$("title").focus();return}
   if(listening){stopMic();return}
   listening=true;micOn(true);hint("Mendengarkan. Silakan bicara.");
