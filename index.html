@@ -136,7 +136,13 @@ body{margin:0}
 .chk .date{accent-color:auto;width:auto;height:auto}
 .due{font-weight:700}
 .strip.six{grid-template-columns:repeat(6,minmax(0,1fr))}
-.people{display:flex;flex-wrap:wrap;gap:8px}
+.lookup{display:grid;gap:8px}
+.lookrow{display:flex;gap:8px;flex-wrap:wrap}
+.lookrow .field{flex:1 1 220px}
+.who-list{display:flex;flex-wrap:wrap;gap:8px}
+.who-none{color:var(--muted);font-size:14px}
+.viewing{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:10px;background:var(--accent);color:var(--on-accent);font-weight:700}
+.viewing .btn{color:var(--ink)}
 .chip{font-variant-numeric:tabular-nums;max-width:100%;overflow-wrap:anywhere}
 .chip[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .pinfield{display:grid;gap:6px}
@@ -158,6 +164,7 @@ footer .group{margin-top:12px}
 </head>
 <body>
 <div class="wrap">
+  <div class="viewing" id="viewing" hidden><span id="viewname"></span><button class="btn" id="back" type="button">Kembali ke pekerjaan saya</button></div>
   <p class="note" id="note" role="status" hidden></p>
   <p class="empty" id="loading" hidden>Memuat pekerjaan…</p>
   <form class="sum login" id="login">
@@ -200,7 +207,13 @@ footer .group{margin-top:12px}
     <textarea class="copy" id="copybox" readonly hidden aria-label="Teks laporan"></textarea>
   </section>
 
-  <div class="people" id="people" role="group" aria-label="Pilih orang" hidden></div>
+  <div class="lookup" id="lookup" hidden>
+    <div class="lookrow">
+      <input class="field" id="who-q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ketik nama anggota untuk melihat pekerjaannya" aria-label="Cari nama anggota">
+      <button class="btn" id="who-all" type="button" aria-expanded="false">Daftar nama</button>
+    </div>
+    <ul class="who-list" id="who-list" hidden></ul>
+  </div>
 
   <nav class="strip" id="strip" aria-label="Tujuh hari"></nav>
 
@@ -292,7 +305,7 @@ const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className
 const fmt=(k,o)=>new Intl.DateTimeFormat("id-ID",o).format(toDate(k));
 const LABEL={r:"Belum",y:"Proses",g:"Selesai"};
 const KEY="daily-activity-token";
-let token=null,today=keyOf(new Date()),D=today,tasks=[],ready=false,owner=false,me="",myId="",serverVoice=false,people=[],view="all",tab="harian",open=null,mode=null,busy=0,epoch=0;
+let token=null,today=keyOf(new Date()),D=today,tasks=[],ready=false,owner=false,me="",myId="",serverVoice=false,people=[],view="",tab="harian",open=null,mode=null,busy=0,epoch=0;
 try{token=localStorage.getItem(KEY)}catch(e){}
 function keep(t){token=t;try{t?localStorage.setItem(KEY,t):localStorage.removeItem(KEY)}catch(e){}}
 function say(msg){$("note").textContent=msg||"";$("note").hidden=!msg}
@@ -325,7 +338,7 @@ function take(s){
   const was=D===today;
   today=s.today;if(was||!ready)D=today;
   tasks=s.tasks;serverVoice=!!s.suara;owner=s.saya.pemilik;me=s.saya.nama;myId=s.saya.id;people=s.orang;
-  if(view!=="all"&&!people.some(p=>p.id===view))view="all";
+  if(!owner||!view||!people.some(p=>p.id===view))view=myId;
  ready=true;
   $("login").hidden=true;$("app").hidden=false;$("who").textContent="Masuk sebagai "+me;$("team").hidden=!owner;
   render();hintIfIdle();
@@ -341,7 +354,7 @@ async function load(){
   }
 }
 function logout(msg){
-  keep(null);ready=false;owner=false;tasks=[];people=[];view="all";open=null;$("list").textContent="";$("people").textContent="";epoch++;
+  keep(null);ready=false;owner=false;tasks=[];people=[];view="";showAll=false;$("who-q").value="";open=null;$("list").textContent="";$("who-list").textContent="";$("viewing").hidden=true;$("lookup").hidden=true;epoch++;
   if(speech&&listening)stopMic();
   $("app").hidden=true;$("loading").hidden=true;$("login").hidden=false;$("teamlist").textContent="";$("pinout").hidden=true;$("pin").value="";hidePins();
   $("loginmsg").textContent=msg||"";$("title").value="";$("copybox").hidden=true;$("copybox").value="";
@@ -441,7 +454,7 @@ function taskNode(t,no){
   return li;
 }
 // Pemilik bisa memilih semua orang atau satu orang. Anggota hanya punya daftarnya sendiri.
-const byPerson=()=>owner&&view!=="all"?tasks.filter(t=>t.who===view):tasks;
+const byPerson=()=>owner?tasks.filter(t=>t.who===view):tasks;
 const shown=()=>byPerson().filter(t=>t.jenis===tab);
 const TABS={harian:"Harian",bulanan:"Bulanan",deadline:"Deadline"};
 function drawTabs(){
@@ -454,18 +467,41 @@ function drawTabs(){
     box.append(b);
   }
 }
-function drawPeople(){
-  const box=$("people");box.hidden=!owner||people.length<2;box.textContent="";
+// Nama anggota disimpan di belakang layar. Baru muncul jika diketik atau Daftar nama ditekan.
+let showAll=false;
+const others=()=>people.filter(p=>p.id!==myId&&(p.aktif||tasks.some(t=>t.who===p.id))).sort((a,b)=>a.nama.localeCompare(b.nama,"id"));
+const nameOf=id=>(people.find(p=>p.id===id)||{}).nama||"";
+function pick(id){view=id;showAll=false;$("who-q").value="";open=null;$("copybox").hidden=true;if(listening)stopMic();render();window.scrollTo(0,0)}
+function drawLookup(){
+  const box=$("lookup"),mineView=view===myId;
+  box.hidden=!owner||!others().length;
+  $("viewing").hidden=!owner||mineView;
+  if(owner&&!mineView)$("viewname").textContent="Sedang melihat pekerjaan "+(nameOf(view)||"anggota")+".";
   if(box.hidden)return;
-  const chip=(id,name)=>{
-    const s=tally(tasks.filter(t=>t.jenis===tab&&(id==="all"||t.who===id)),D,today),b=el("button","btn chip",name+(s.n?" "+s.pct+"%":""));
-    b.type="button";b.id="v-"+id;b.setAttribute("aria-pressed",String(view===id));
-    b.onclick=()=>{view=id;open=null;$("copybox").hidden=true;render()};
-    box.append(b);
-  };
-  chip("all","Semua");
-  people.filter(p=>p.aktif||tasks.some(t=>t.who===p.id)).forEach(p=>chip(p.id,p.nama));
+  const q=$("who-q").value.trim().toLowerCase(),u=$("who-list");
+  u.textContent="";
+  const list=q?others().filter(p=>p.nama.toLowerCase().includes(q)):showAll?others():[];
+  u.hidden=!q&&!showAll;
+  $("who-all").textContent=showAll?"Tutup daftar":"Daftar nama";
+  $("who-all").setAttribute("aria-expanded",String(showAll));
+  if(u.hidden)return;
+  if(!list.length){u.append(el("li","who-none","Tidak ada anggota dengan nama itu."));return}
+  for(const p of list){
+    const li=el("li"),b=el("button","btn who",p.nama+(p.aktif?"":" (sudah keluar)"));
+    b.type="button";b.id="w-"+p.id;b.onclick=()=>pick(p.id);li.append(b);u.append(li);
+  }
 }
+$("who-q").oninput=()=>drawLookup();
+$("who-q").onkeydown=e=>{
+  if(e.key!=="Enter")return;
+  e.preventDefault();
+  const q=$("who-q").value.trim().toLowerCase();if(!q)return;
+  const m=others().filter(p=>p.nama.toLowerCase().includes(q));
+  const exact=m.find(p=>p.nama.toLowerCase()===q);
+  if(exact||m.length===1)pick((exact||m[0]).id);
+};
+$("who-all").onclick=()=>{showAll=!showAll;drawLookup()};
+$("back").onclick=()=>pick(myId);
 function drawStrip(mine){
   const st=$("strip"),bulan=tab==="bulanan";
   st.textContent="";st.hidden=tab==="deadline";st.classList.toggle("six",bulan);
@@ -512,9 +548,9 @@ function render(){
   ["g","y","r"].forEach((k,i)=>seg[i].style.width=(c.n?c[k]/c.n*100:0)+"%");
   $("nr").textContent=c.r;$("ny").textContent=c.y;$("ng").textContent=c.g;
   $("copy").hidden=!owner;$("copy").disabled=!c.n;
-  drawTabs();drawPeople();drawStrip(mine);
+  drawTabs();drawLookup();drawStrip(mine);
 
-  $("add").hidden=!dl&&cur<now||owner&&view!=="all"&&view!==myId;
+  $("add").hidden=!dl&&cur<now||owner&&view!==myId;
   $("dailybox").hidden=dl;$("dailytext").textContent=bulan?"Ulangi setiap bulan":"Ulangi setiap hari";
   $("duebox").hidden=!dl;$("due").min=today;
   $("title").placeholder="Tulis atau ucapkan pekerjaan "+(dl?"yang punya deadline":bulan?"bulan "+fmt(D,{month:"long"}):isNow?"hari ini":"untuk "+fmt(D,{weekday:"long",day:"numeric",month:"short"}));
@@ -530,11 +566,7 @@ function render(){
     arr.forEach(t=>u.append(taskNode(t,++no)));
     g.append(u);list.append(g);
   };
-  if(owner&&view==="all"&&people.length>1)for(const p of people){
-    const arr=vis.filter(t=>t.who===p.id),s=tally(arr,D,today);
-    no=0;
-    group(p.nama+": "+s.g+" dari "+s.n+" selesai, "+s.pct+"%",arr,false);
-  }else if(dl){
+  if(dl){
     group("Lewat deadline",vis.filter(t=>!t.done&&t.due<today));
     group("Belum lewat deadline",vis.filter(t=>!t.done&&t.due>=today));
     group("Selesai 30 hari terakhir",vis.filter(t=>t.done));
@@ -663,8 +695,8 @@ $("mic").onclick=()=>{
 
 /* ---------- laporan ---------- */
 $("copy").onclick=async()=>{
-  const mine=shown(),c=tally(mine,D,today),mark={g:"🟢",y:"🟡",r:"🔴"},nm=id=>(people.find(p=>p.id===id)||{}).nama,tag=t=>view==="all"&&people.length>1&&nm(t.who)?" ("+nm(t.who)+")":"";
-  const text="Daily Activity, "+TABS[tab]+", "+fmt(tab==="deadline"?today:D,tab==="bulanan"?{month:"long",year:"numeric"}:{weekday:"long",day:"numeric",month:"long",year:"numeric"})+"\n"+
+  const mine=shown(),c=tally(mine,D,today),mark={g:"🟢",y:"🟡",r:"🔴"},nm=id=>(people.find(p=>p.id===id)||{}).nama,tag=()=>"",who=owner&&view!==myId?nameOf(view):"";
+  const text="Daily Activity"+(who?", "+who:"")+", "+TABS[tab]+", "+fmt(tab==="deadline"?today:D,tab==="bulanan"?{month:"long",year:"numeric"}:{weekday:"long",day:"numeric",month:"long",year:"numeric"})+"\n"+
     inOrder(mine).map((t,n)=>(n+1)+". "+mark[statusOn(t,keyFor(t,D))]+" "+t.title+(t.jenis==="deadline"?", deadline "+fmt(t.due,{day:"numeric",month:"short",year:"numeric"}):"")+tag(t)).join("\n")+
     "\n\nSelesai "+c.g+" dari "+c.n+" ("+c.pct+"%). Proses "+c.y+". Belum "+c.r+"."+(c.late?" Lewat deadline "+c.late+".":"");
   try{await navigator.clipboard.writeText(text);$("copy").textContent="Tersalin";setTimeout(()=>$("copy").textContent="Salin laporan",1800)}
