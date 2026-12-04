@@ -103,6 +103,8 @@ h2{font-size:16px;font-weight:700}
 .seg button.g[aria-pressed="true"]{background:var(--grn);color:var(--on-grn)}
 .more{border:0;background:none;min-width:40px;min-height:44px;border-radius:8px;font-weight:700;font-size:14px}
 .more:hover{background:var(--surface)}
+.more.del{color:var(--red-ink)}
+.btn.danger{background:var(--red);border-color:var(--red);color:var(--on-red)}
 .panel{flex:1 1 100%;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .panel .field{flex:1 1 200px}
 .empty{padding:26px 18px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)}
@@ -420,8 +422,15 @@ function taskNode(t,no){
   if(owner||t.who===myId){
     const m=el("button","more","Ubah");m.type="button";m.id="m-"+t.id;
     m.setAttribute("aria-expanded",String(open===t.id));
-    m.onclick=()=>{open=open===t.id?null:t.id;mode="edit";render()};
+    m.onclick=()=>{const same=open===t.id&&mode==="edit";open=same?null:t.id;mode="edit";render()};
     ctl.append(m);
+  }
+  // Hapus hanya untuk pemilik. Server juga menolak permintaan hapus dari anggota.
+  if(owner){
+    const x=el("button","more del","Hapus");x.type="button";x.id="x-"+t.id;
+    x.setAttribute("aria-expanded",String(open===t.id&&mode==="del"));
+    x.onclick=()=>{const same=open===t.id&&mode==="del";open=same?null:t.id;mode="del";render()};
+    ctl.append(x);
   }
   li.append(ctl);
   if(open===t.id){
@@ -429,9 +438,8 @@ function taskNode(t,no){
     if(mode==="edit"){
       const f=el("form","panel"),i=el("input","field");
       i.id="edit-"+t.id;i.value=t.title;i.maxLength=500;i.setAttribute("aria-label","Nama pekerjaan");
-      const ok=el("button","btn main","Simpan"),del=el("button","btn",t.daily?"Hentikan":"Hapus");
-      ok.type="submit";del.type="button";
-      del.onclick=()=>{mode="del";render()};
+      const ok=el("button","btn main","Simpan");
+      ok.type="submit";
       let dt=null;
       if(t.jenis==="deadline"){dt=el("input","field date");dt.type="date";dt.id="editdue-"+t.id;dt.value=t.due;dt.setAttribute("aria-label","Tanggal deadline")}
       f.onsubmit=e=>{
@@ -440,10 +448,10 @@ function taskNode(t,no){
         if(v!==t.title||dt&&due!==t.due){t.title=v;if(dt)t.due=due;act("ubah",{id:t.id,judul:v,tenggat:due}).catch(()=>load())}
         render();
       };
-      f.append(i);if(dt)f.append(dt);f.append(ok);if(owner)f.append(del);p.append(f);
-    }else{
+      f.append(i);if(dt)f.append(dt);f.append(ok);p.append(f);
+    }else if(owner){
       p.append(el("span","",t.daily?"Hentikan rutinitas ini mulai "+(t.jenis==="bulanan"?"bulan":"hari")+" ini?":"Hapus pekerjaan ini dari daftar?"));
-      const y=el("button","btn",t.daily?"Ya, hentikan":"Ya, hapus"),n=el("button","btn","Batal");
+      const y=el("button","btn danger",t.daily?"Ya, hentikan":"Ya, hapus"),n=el("button","btn","Batal");
       y.type=n.type="button";
       y.onclick=()=>{open=null;act("hapus",{id:t.id}).catch(()=>load());render()};
       n.onclick=()=>{open=null;render()};
