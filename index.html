@@ -104,6 +104,16 @@ h2{font-size:16px;font-weight:700}
 .more{border:0;background:none;min-width:40px;min-height:44px;border-radius:8px;font-weight:700;font-size:14px}
 .more:hover{background:var(--surface)}
 .more.del{color:var(--red-ink)}
+.scan{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px}
+.scanlist{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+.scanrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.scanrow:last-child{border-bottom:0;padding-bottom:0}
+.scanrow .no{min-width:2.2ch}
+.scanrow .field{flex:1 1 200px;min-height:44px;padding:0 10px}
+.scanrow select{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:0 8px;font:inherit}
+.scanrow .x{min-width:44px;min-height:44px;border:0;background:none;color:var(--red-ink);font-size:20px;border-radius:8px}
+.scanrow.bad .date{border-color:var(--red)}
+.scanbtn{display:flex;gap:8px;flex-wrap:wrap}
 .btn.danger{background:var(--red);border-color:var(--red);color:var(--on-red)}
 .panel{flex:1 1 100%;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .panel .field{flex:1 1 200px}
@@ -224,6 +234,7 @@ footer .group{margin-top:12px}
       <textarea class="field" id="title" rows="2" autocomplete="off" enterkeyhint="done" aria-label="Pekerjaan baru" aria-describedby="hint"></textarea>
       <div class="addbtn">
         <button class="btn mic" type="button" id="mic" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="mictext">Suara</span></button>
+        <button class="btn mic" type="button" id="photo-btn" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span id="phototext">Foto</span></button>
         <button class="btn main" type="submit">Tambah</button>
       </div>
     </div>
@@ -231,6 +242,13 @@ footer .group{margin-top:12px}
     <label class="chk" id="duebox" hidden>Tanggal deadline<input class="field date" type="date" id="due"></label>
     <p class="hint" id="hint" aria-live="polite"></p>
   </form>
+
+  <section class="scan" id="scan" hidden aria-label="Hasil foto">
+    <h2 id="scanhead"></h2>
+    <ol class="scanlist" id="scanlist"></ol>
+    <div class="scanbtn"><button class="btn main" type="button" id="scan-save">Simpan semua</button><button class="btn" type="button" id="scan-cancel">Batal</button></div>
+  </section>
+  <input type="file" id="photo" accept="image/*" hidden>
 
   <main id="list"></main>
 
@@ -356,7 +374,7 @@ async function load(){
   }
 }
 function logout(msg){
-  keep(null);ready=false;owner=false;tasks=[];people=[];view="";showAll=false;$("who-q").value="";open=null;$("list").textContent="";$("who-list").textContent="";$("viewing").hidden=true;$("lookup").hidden=true;epoch++;
+  keep(null);ready=false;owner=false;tasks=[];people=[];view="";showAll=false;$("who-q").value="";open=null;$("list").textContent="";$("who-list").textContent="";$("viewing").hidden=true;$("lookup").hidden=true;scan=null;$("scan").hidden=true;epoch++;
   if(speech&&listening)stopMic();
   $("app").hidden=true;$("loading").hidden=true;$("login").hidden=false;$("teamlist").textContent="";$("pinout").hidden=true;$("pin").value="";hidePins();
   $("loginmsg").textContent=msg||"";$("title").value="";$("copybox").hidden=true;$("copybox").value="";
@@ -559,6 +577,7 @@ function render(){
   drawTabs();drawLookup();drawStrip(mine);
 
   $("add").hidden=!dl&&cur<now||owner&&view!==myId;
+  $("photo-btn").hidden=!canPhoto();
   $("dailybox").hidden=dl;$("dailytext").textContent=bulan?"Ulangi setiap bulan":"Ulangi setiap hari";
   $("duebox").hidden=!dl;$("due").min=today;
   $("title").placeholder="Tulis atau ucapkan pekerjaan "+(dl?"yang punya deadline":bulan?"bulan "+fmt(D,{month:"long"}):isNow?"hari ini":"untuk "+fmt(D,{weekday:"long",day:"numeric",month:"short"}));
@@ -692,6 +711,82 @@ function finishRec(auto){
     hint((e&&e.pesan)||"Suara belum bisa diubah menjadi tulisan. Coba lagi.");
   }).finally(()=>{b.disabled=false;$("mictext").textContent="Suara"});
 }
+/* Foto daftar pekerjaan, khusus pemilik. Server membaca, memisah jenis, lalu pemilik menyimpan. */
+let scan=null;
+const JENIS={harian:"Harian",bulanan:"Bulanan",deadline:"Deadline"};
+const canPhoto=()=>owner&&!gas()&&serverVoice;
+function shrink(file){
+  return new Promise((res,rej)=>{
+    const img=new Image(),url=URL.createObjectURL(file);
+    img.onload=()=>{
+      const max=1600,r=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement("canvas");
+      c.width=Math.round(img.naturalWidth*r);c.height=Math.round(img.naturalHeight*r);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+      res(c.toDataURL("image/jpeg",0.85).split(",")[1]);
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);rej()};
+    img.src=url;
+  });
+}
+async function readPhoto(file){
+  if(!file||!canPhoto())return;
+  const b=$("photo-btn");b.disabled=true;$("phototext").textContent="Membaca…";hint("Membaca foto. Tunggu sebentar.");
+  try{
+    const gambar=await shrink(file).catch(()=>{throw{pesan:"Foto tidak bisa dibuka. Coba foto ulang."}});
+    const r=await send("foto",{gambar,mime:"image/jpeg"});
+    const items=(r&&r.items||[]).map(x=>({judul:x.judul,jenis:x.jenis,tenggat:x.tenggat||""}));
+    if(!items.length){hint("Tidak ada pekerjaan yang terbaca. Foto lebih dekat dan terang, lalu coba lagi.");return}
+    scan=items;drawScan();hint("Periksa hasil foto, perbaiki jika perlu, lalu tekan Simpan semua.");
+    $("scan").scrollIntoView({block:"start",behavior:"smooth"});
+  }catch(e){
+    if(e&&e.kode==="masuk"){problem(e);return}
+    hint((e&&e.pesan)||"Foto belum bisa dibaca. Coba lagi.");
+  }finally{b.disabled=false;$("phototext").textContent="Foto";$("photo").value=""}
+}
+function drawScan(){
+  const box=$("scan");box.hidden=!scan||!scan.length;
+  if(box.hidden){scan=null;return}
+  const n={harian:0,bulanan:0,deadline:0};scan.forEach(x=>n[x.jenis]++);
+  $("scanhead").textContent="Hasil foto: "+scan.length+" pekerjaan ("+Object.keys(n).filter(k=>n[k]).map(k=>n[k]+" "+JENIS[k].toLowerCase()).join(", ")+")";
+  const u=$("scanlist");u.textContent="";
+  scan.forEach((x,i)=>{
+    const li=el("li","scanrow"+(x.jenis==="deadline"&&!x.tenggat?" bad":"")),t=el("input","field"),s=el("select"),d=el("input","field date"),del=el("button","x","×");
+    t.value=x.judul;t.maxLength=500;t.id="scan-t-"+i;t.setAttribute("aria-label","Pekerjaan nomor "+(i+1));t.oninput=()=>{x.judul=t.value};
+    for(const k in JENIS){const o=el("option","",JENIS[k]);o.value=k;s.append(o)}
+    s.value=x.jenis;s.id="scan-j-"+i;s.setAttribute("aria-label","Jenis pekerjaan nomor "+(i+1));s.onchange=()=>{x.jenis=s.value;drawScan()};
+    d.type="date";d.min=today;d.value=x.tenggat;d.id="scan-d-"+i;d.hidden=x.jenis!=="deadline";d.setAttribute("aria-label","Tanggal deadline nomor "+(i+1));d.oninput=()=>{x.tenggat=d.value;li.classList.toggle("bad",!d.value)};
+    del.type="button";del.setAttribute("aria-label","Buang nomor "+(i+1));del.onclick=()=>{scan.splice(i,1);drawScan()};
+    li.append(el("span","no",(i+1)+"."),t,s,d,del);u.append(li);
+  });
+  $("scan-save").textContent="Simpan semua ("+scan.length+")";
+}
+$("scan-cancel").onclick=()=>{scan=null;drawScan();hint()};
+$("scan-save").onclick=async()=>{
+  if(!scan)return;
+  const rows=scan.map(x=>({...x,judul:x.judul.replace(/\s+/g," ").trim()})).filter(x=>x.judul);
+  const miss=rows.findIndex(x=>x.jenis==="deadline"&&(!x.tenggat||x.tenggat<today));
+  if(miss>=0){say("Isi tanggal deadline untuk nomor "+(miss+1)+".");return}
+  const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,"0")).join("");
+  const calls=[],h=rows.filter(x=>x.jenis==="harian"),b=rows.filter(x=>x.jenis==="bulanan");
+  if(h.length)calls.push({jenis:"harian",tanggal:today,harian:false,items:h.map(x=>({id:id(),judul:x.judul}))});
+  if(b.length)calls.push({jenis:"bulanan",tanggal:monthOf(today),harian:false,items:b.map(x=>({id:id(),judul:x.judul}))});
+  rows.filter(x=>x.jenis==="deadline").forEach(x=>calls.push({jenis:"deadline",tanggal:today,harian:false,tenggat:x.tenggat,items:[{id:id(),judul:x.judul}]}));
+  const btn=$("scan-save");btn.disabled=true;btn.textContent="Menyimpan…";
+  let done=0;
+  try{
+    for(const c of calls){await act("tambah",c);done++}
+    const n={harian:0,bulanan:0,deadline:0};rows.forEach(x=>n[x.jenis]++);
+    scan=null;drawScan();
+    hint("Tersimpan dari foto: "+Object.keys(n).filter(k=>n[k]).map(k=>n[k]+" "+JENIS[k].toLowerCase()).join(", ")+".");
+  }catch(e){
+    // Yang sudah tersimpan dibuang dari daftar hasil, supaya tidak tersimpan dua kali.
+    const saved=new Set(calls.slice(0,done).flatMap(c=>c.items.map(i=>i.judul+"|"+c.jenis)));
+    scan=rows.filter(x=>!saved.has(x.judul+"|"+x.jenis));drawScan();
+  }finally{btn.disabled=false;if(scan)btn.textContent="Simpan semua ("+scan.length+")"}
+};
+$("photo-btn").onclick=()=>{if(canPhoto())$("photo").click()};
+$("photo").onchange=()=>readPhoto($("photo").files[0]);
+
 $("mic").onclick=()=>{
   if(rec){finishRec(false);return}
   if(canRecord()){startRec();return}
