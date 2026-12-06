@@ -425,6 +425,7 @@ function taskNode(t,no){
       if(t.proc[shift(key,-1)]&&s==="r")info.push("Kemarin sedang proses.");
     }
   }
+  if(t.shared)info.unshift(owner?"Pekerjaan bersama semua anggota.":"Dari pimpinan.");
   if(t.last[key]&&s!=="r")info.push((s==="g"?"Selesai":"Proses")+" ditandai "+t.last[key]+".");
   if(info.length)tx.append(el("small","",info.join(" ")));
   li.append(tx);
@@ -437,7 +438,7 @@ function taskNode(t,no){
     seg.append(b);
   }
   ctl.append(seg);
-  if(owner||t.who===myId){
+  if(owner||t.who===myId&&!t.shared){
     const m=el("button","more","Ubah");m.type="button";m.id="m-"+t.id;
     m.setAttribute("aria-expanded",String(open===t.id));
     m.onclick=()=>{const same=open===t.id&&mode==="edit";open=same?null:t.id;mode="edit";render()};
@@ -468,7 +469,7 @@ function taskNode(t,no){
       };
       f.append(i);if(dt)f.append(dt);f.append(ok);p.append(f);
     }else if(owner){
-      p.append(el("span","",t.daily?"Hentikan rutinitas ini mulai "+(t.jenis==="bulanan"?"bulan":"hari")+" ini?":"Hapus pekerjaan ini dari daftar?"));
+      p.append(el("span","",(t.daily?"Hentikan rutinitas ini mulai "+(t.jenis==="bulanan"?"bulan":"hari")+" ini":"Hapus pekerjaan ini dari daftar")+(t.shared?" untuk SEMUA anggota?":"?")));
       const y=el("button","btn danger",t.daily?"Ya, hentikan":"Ya, hapus"),n=el("button","btn","Batal");
       y.type=n.type="button";
       y.onclick=()=>{open=null;act("hapus",{id:t.id}).catch(()=>load());render()};
