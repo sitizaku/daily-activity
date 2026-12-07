@@ -104,6 +104,7 @@ h2{font-size:16px;font-weight:700}
 .more{border:0;background:none;min-width:40px;min-height:44px;border-radius:8px;font-weight:700;font-size:14px}
 .more:hover{background:var(--surface)}
 .more.del{color:var(--red-ink)}
+.txt .inti{margin:2px 0 0;font-size:14px;line-height:1.45;color:var(--ink);opacity:.8}
 .scan{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px}
 .scanlist{margin:0;padding:0;list-style:none;display:grid;gap:10px}
 .scanrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--line)}
@@ -319,6 +320,8 @@ function tally(list,D,today){
   c.n=c.r+c.y+c.g;c.pct=c.n?Math.floor(c.g/c.n*100):null;
   return c;
 }
+// Pekerjaan bersama menyimpan judul dan penjelasan singkat: "Judul | Intinya: penjelasan".
+const splitTitle=s=>{const i=s.indexOf(" | Intinya: ");return i<0?[s,""]:[s.slice(0,i),s.slice(i+12)]};
 /* ---------- akhir logika ---------- */
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
@@ -406,7 +409,9 @@ function setStatus(t,s){
 function taskNode(t,no){
   const key=keyFor(t,D),s=statusOn(t,key),li=el("li","task "+s),tx=el("div","txt");
   li.append(el("span","no",no+"."));
-  tx.append(el("div","t",t.title));
+  const [judul,inti]=splitTitle(t.title);
+  tx.append(el("div","t",judul));
+  if(inti)tx.append(el("p","inti","Intinya: "+inti));
   const info=[];
   if(t.jenis==="deadline"){
     const n=diff(today,t.due);
@@ -801,7 +806,7 @@ $("mic").onclick=()=>{
 $("copy").onclick=async()=>{
   const mine=shown(),c=tally(mine,D,today),mark={g:"🟢",y:"🟡",r:"🔴"},nm=id=>(people.find(p=>p.id===id)||{}).nama,tag=()=>"",who=owner&&view!==myId?nameOf(view):"";
   const text="Daily Activity"+(who?", "+who:"")+", "+TABS[tab]+", "+fmt(tab==="deadline"?today:D,tab==="bulanan"?{month:"long",year:"numeric"}:{weekday:"long",day:"numeric",month:"long",year:"numeric"})+"\n"+
-    inOrder(mine).map((t,n)=>(n+1)+". "+mark[statusOn(t,keyFor(t,D))]+" "+t.title+(t.jenis==="deadline"?", deadline "+fmt(t.due,{day:"numeric",month:"short",year:"numeric"}):"")+tag(t)).join("\n")+
+    inOrder(mine).map((t,n)=>(n+1)+". "+mark[statusOn(t,keyFor(t,D))]+" "+splitTitle(t.title)[0]+(t.jenis==="deadline"?", deadline "+fmt(t.due,{day:"numeric",month:"short",year:"numeric"}):"")+tag(t)).join("\n")+
     "\n\nSelesai "+c.g+" dari "+c.n+" ("+c.pct+"%). Proses "+c.y+". Belum "+c.r+"."+(c.late?" Lewat deadline "+c.late+".":"");
   try{await navigator.clipboard.writeText(text);$("copy").textContent="Tersalin";setTimeout(()=>$("copy").textContent="Salin laporan",1800)}
   catch(e){const b=$("copybox");b.value=text;b.hidden=false;b.focus();b.select()}
