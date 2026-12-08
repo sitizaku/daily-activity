@@ -417,7 +417,9 @@ function taskNode(t,no){
   li.append(el("span","no",no+"."));
   const [judul,inti]=splitTitle(t.title);
   tx.append(el("div","t",judul));
-  if(inti)tx.append(el("p","inti","Intinya: "+inti));
+  // Menu bagian memakai "Kerjaannya: … Maksudnya: …", ditampilkan dua baris dengan label tebal.
+  if(inti&&/^(Kerjaannya|Maksudnya): /.test(inti))inti.split(/ (?=Maksudnya: )/).forEach(x=>{const i=x.indexOf(": "),p=el("p","inti");p.append(el("b","",x.slice(0,i+1)),document.createTextNode(" "+x.slice(i+2)));tx.append(p)});
+  else if(inti)tx.append(el("p","inti","Intinya: "+inti));
   const info=[];
   if(t.jenis==="deadline"&&t.tpl)tx.append(el("small","due","Deadline "+fmt(t.due,{weekday:"long",day:"numeric",month:"short",year:"numeric"})+"."));
   else if(t.jenis==="deadline"){
