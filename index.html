@@ -172,6 +172,9 @@ footer .group{margin-top:12px}
 .member{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;overflow-wrap:anywhere}
 .member .ctl{flex:0 1 auto}
 #pinout{margin-top:12px;font-weight:600}
+.task.tpl{background:var(--surface);border:1px solid var(--line)}
+.lookup h2{font-size:15px}
+.member select,.panel select{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:0 8px;font:inherit;max-width:100%}
 .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
 </style>
 </head>
@@ -221,7 +224,10 @@ footer .group{margin-top:12px}
   </section>
 
   <div class="lookup" id="lookup" hidden>
-    <div class="lookrow">
+    <h2>Menu bagian</h2>
+    <ul class="who-list" id="bag-list"></ul>
+    <h2 id="who-head">Anggota</h2>
+    <div class="lookrow" id="who-row">
       <input class="field" id="who-q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ketik nama anggota untuk melihat pekerjaannya" aria-label="Cari nama anggota">
       <button class="btn" id="who-all" type="button" aria-expanded="false">Daftar nama</button>
     </div>
@@ -256,7 +262,7 @@ footer .group{margin-top:12px}
   <footer class="stack">
     <details id="team" class="sum" hidden>
       <summary>Anggota</summary>
-      <form class="panel" id="addmember"><input class="field" id="mname" maxlength="40" placeholder="Nama anggota baru" aria-label="Nama anggota baru" required><button class="btn main" type="submit">Tambah anggota</button></form>
+      <form class="panel" id="addmember"><input class="field" id="mname" maxlength="40" placeholder="Nama anggota baru" aria-label="Nama anggota baru" required><select id="mbag" aria-label="Bagian anggota baru"></select><button class="btn main" type="submit">Tambah anggota</button></form>
       <p class="note" id="pinout" role="status" hidden></p>
       <ul class="group" id="teamlist"></ul>
     </details>
@@ -328,7 +334,7 @@ const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className
 const fmt=(k,o)=>new Intl.DateTimeFormat("id-ID",o).format(toDate(k));
 const LABEL={r:"Belum",y:"Proses",g:"Selesai"};
 const KEY="daily-activity-token";
-let token=null,today=keyOf(new Date()),D=today,tasks=[],ready=false,owner=false,me="",myId="",serverVoice=false,people=[],view="",tab="harian",open=null,mode=null,busy=0,epoch=0;
+let token=null,today=keyOf(new Date()),D=today,tasks=[],ready=false,owner=false,me="",myId="",serverVoice=false,people=[],bagians=[],myBag="",view="",tab="harian",open=null,mode=null,busy=0,epoch=0;
 try{token=localStorage.getItem(KEY)}catch(e){}
 function keep(t){token=t;try{t?localStorage.setItem(KEY,t):localStorage.removeItem(KEY)}catch(e){}}
 function say(msg){$("note").textContent=msg||"";$("note").hidden=!msg}
@@ -360,10 +366,10 @@ function problem(e){
 function take(s){
   const was=D===today;
   today=s.today;if(was||!ready)D=today;
-  tasks=s.tasks;serverVoice=!!s.suara;owner=s.saya.pemilik;me=s.saya.nama;myId=s.saya.id;people=s.orang;
-  if(!owner||!view||!people.some(p=>p.id===view))view=myId;
+  tasks=s.tasks;serverVoice=!!s.suara;owner=s.saya.pemilik;me=s.saya.nama;myId=s.saya.id;people=s.orang;bagians=s.bagian||[];myBag=s.saya.bagian||"";
+  if(!owner||!view||!(people.some(p=>p.id===view)||bagians.some(b=>"#"+b.kode===view)))view=myId;
  ready=true;
-  $("login").hidden=true;$("app").hidden=false;$("who").textContent="Masuk sebagai "+me;$("team").hidden=!owner;
+  $("login").hidden=true;$("app").hidden=false;$("who").textContent="Masuk sebagai "+me+(myBag?", bagian "+myBag:"");$("team").hidden=!owner;
   render();hintIfIdle();
 }
 async function load(){
@@ -377,7 +383,7 @@ async function load(){
   }
 }
 function logout(msg){
-  keep(null);ready=false;owner=false;tasks=[];people=[];view="";showAll=false;$("who-q").value="";open=null;$("list").textContent="";$("who-list").textContent="";$("viewing").hidden=true;$("lookup").hidden=true;scan=null;$("scan").hidden=true;epoch++;
+  keep(null);ready=false;owner=false;tasks=[];people=[];bagians=[];myBag="";view="";showAll=false;$("who-q").value="";open=null;$("list").textContent="";$("who-list").textContent="";$("viewing").hidden=true;$("lookup").hidden=true;scan=null;$("scan").hidden=true;epoch++;
   if(speech&&listening)stopMic();
   $("app").hidden=true;$("loading").hidden=true;$("login").hidden=false;$("teamlist").textContent="";$("pinout").hidden=true;$("pin").value="";hidePins();
   $("loginmsg").textContent=msg||"";$("title").value="";$("copybox").hidden=true;$("copybox").value="";
@@ -407,13 +413,14 @@ function setStatus(t,s){
   act("status",{id:t.id,tanggal:day,status:s}).catch(()=>load());
 }
 function taskNode(t,no){
-  const key=keyFor(t,D),s=statusOn(t,key),li=el("li","task "+s),tx=el("div","txt");
+  const key=keyFor(t,D),s=statusOn(t,key),li=el("li",t.tpl?"task tpl":"task "+s),tx=el("div","txt");
   li.append(el("span","no",no+"."));
   const [judul,inti]=splitTitle(t.title);
   tx.append(el("div","t",judul));
   if(inti)tx.append(el("p","inti","Intinya: "+inti));
   const info=[];
-  if(t.jenis==="deadline"){
+  if(t.jenis==="deadline"&&t.tpl)tx.append(el("small","due","Deadline "+fmt(t.due,{weekday:"long",day:"numeric",month:"short",year:"numeric"})+"."));
+  else if(t.jenis==="deadline"){
     const n=diff(today,t.due);
     tx.append(el("small",s==="g"?"":"due","Deadline "+fmt(t.due,{weekday:"long",day:"numeric",month:"short",year:"numeric"})+(s==="g"?".":n<0?". Terlambat "+-n+" hari.":n===0?". Hari ini.":n===1?". Besok.":". Sisa "+n+" hari.")));
   }else if(t.daily)info.push(t.jenis==="bulanan"?"Setiap bulan.":"Setiap hari.");
@@ -430,8 +437,10 @@ function taskNode(t,no){
       if(t.proc[shift(key,-1)]&&s==="r")info.push("Kemarin sedang proses.");
     }
   }
-  if(t.shared)info.unshift(owner?"Pekerjaan bersama semua anggota.":"Dari pimpinan.");
-  if(t.last[key]&&s!=="r")info.push((s==="g"?"Selesai":"Proses")+" ditandai "+t.last[key]+".");
+  if(t.tpl){const n=bagPeople(t.bag).length;info.unshift(n?"Untuk "+n+" anggota bagian "+bagName(t.bag)+".":"Belum ada anggota di bagian ini.")}
+  else if(t.bag)info.unshift(owner?"Tugas bagian "+bagName(t.bag)+".":"Tugas bagian "+(myBag||"Anda")+", dari pimpinan.");
+  else if(t.shared)info.unshift(owner?"Pekerjaan bersama semua anggota.":"Dari pimpinan.");
+  if(!t.tpl&&t.last[key]&&s!=="r")info.push((s==="g"?"Selesai":"Proses")+" ditandai "+t.last[key]+".");
   if(info.length)tx.append(el("small","",info.join(" ")));
   li.append(tx);
   const ctl=el("div","ctl"),seg=el("div","seg");
@@ -442,7 +451,7 @@ function taskNode(t,no){
     b.onclick=()=>{if(statusOn(t,key)!==k)setStatus(t,k)};
     seg.append(b);
   }
-  ctl.append(seg);
+  if(!t.tpl)ctl.append(seg);
   if(owner||t.who===myId&&!t.shared){
     const m=el("button","more","Ubah");m.type="button";m.id="m-"+t.id;
     m.setAttribute("aria-expanded",String(open===t.id));
@@ -474,7 +483,7 @@ function taskNode(t,no){
       };
       f.append(i);if(dt)f.append(dt);f.append(ok);p.append(f);
     }else if(owner){
-      p.append(el("span","",(t.daily?"Hentikan rutinitas ini mulai "+(t.jenis==="bulanan"?"bulan":"hari")+" ini":"Hapus pekerjaan ini dari daftar")+(t.shared?" untuk SEMUA anggota?":"?")));
+      p.append(el("span","",(t.daily?"Hentikan rutinitas ini mulai "+(t.jenis==="bulanan"?"bulan":"hari")+" ini":"Hapus pekerjaan ini dari daftar")+(t.bag?" untuk semua anggota bagian "+bagName(t.bag)+"?":t.shared?" untuk SEMUA anggota?":"?")));
       const y=el("button","btn danger",t.daily?"Ya, hentikan":"Ya, hapus"),n=el("button","btn","Batal");
       y.type=n.type="button";
       y.onclick=()=>{open=null;act("hapus",{id:t.id}).catch(()=>load());render()};
@@ -487,14 +496,20 @@ function taskNode(t,no){
 }
 // Pemilik bisa memilih semua orang atau satu orang. Anggota hanya punya daftarnya sendiri.
 const byPerson=()=>owner?tasks.filter(t=>t.who===view):tasks;
+// Menu bagian: daftar berisi isi menu, angka persen dari pekerjaan semua anggota bagian itu.
+const isBag=()=>owner&&view[0]==="#";
+const bagName=k=>(bagians.find(b=>b.kode===k)||{}).nama||k;
+const bagPeople=k=>people.filter(p=>p.aktif&&!p.pemilik&&p.bagian===k);
+const stats=()=>isBag()?tasks.filter(t=>t.bag===view.slice(1)&&!t.tpl):byPerson();
 const shown=()=>byPerson().filter(t=>t.jenis===tab);
 const TABS={harian:"Harian",bulanan:"Bulanan",deadline:"Deadline"};
 function drawTabs(){
   const box=$("tabs");box.textContent="";
   for(const k in TABS){
-    const c=tally(byPerson().filter(t=>t.jenis===k),k===tab?D:today,today),b=el("button","",TABS[k]);
+    const c=tally(stats().filter(t=>t.jenis===k),k===tab?D:today,today),b=el("button","",TABS[k]);
     b.type="button";b.id="tab-"+k;b.setAttribute("aria-pressed",String(k===tab));
-    b.append(el("small","",c.late?c.late+" terlambat":c.n?c.pct+"% selesai":"kosong"));
+    const isi=isBag()&&byPerson().filter(t=>t.jenis===k).length;
+    b.append(el("small","",isBag()&&!c.n?(isi?isi+" pekerjaan":"kosong"):c.late?c.late+" terlambat":c.n?c.pct+"% selesai":"kosong"));
     b.onclick=()=>{if(tab!==k){if(listening)stopMic();tab=k;D=today;open=null;$("copybox").hidden=true;render()}};
     box.append(b);
   }
@@ -503,13 +518,22 @@ function drawTabs(){
 let showAll=false;
 const others=()=>people.filter(p=>p.id!==myId&&(p.aktif||tasks.some(t=>t.who===p.id))).sort((a,b)=>a.nama.localeCompare(b.nama,"id"));
 const nameOf=id=>(people.find(p=>p.id===id)||{}).nama||"";
-function pick(id){view=id;showAll=false;$("who-q").value="";open=null;$("copybox").hidden=true;if(listening)stopMic();render();window.scrollTo(0,0)}
+function pick(id){view=id;showAll=false;$("daily").checked=id[0]==="#";$("who-q").value="";open=null;$("copybox").hidden=true;if(listening)stopMic();render();window.scrollTo(0,0)}
 function drawLookup(){
   const box=$("lookup"),mineView=view===myId;
-  box.hidden=!owner||!others().length;
+  box.hidden=!owner;
   $("viewing").hidden=!owner||mineView;
-  if(owner&&!mineView)$("viewname").textContent="Sedang melihat pekerjaan "+(nameOf(view)||"anggota")+".";
+  if(isBag()){const k=view.slice(1),ps=bagPeople(k);$("viewname").textContent="Menu bagian "+bagName(k)+". "+(ps.length?ps.length+" anggota: "+ps.map(p=>p.nama).join(", ")+".":"Belum ada anggota.")}
+  else if(owner&&!mineView)$("viewname").textContent="Sedang melihat pekerjaan "+(nameOf(view)||"anggota")+".";
   if(box.hidden)return;
+  const bl=$("bag-list");bl.textContent="";
+  for(const b of bagians){
+    const li=el("li"),x=el("button","btn chip",b.nama+" ("+bagPeople(b.kode).length+")");
+    x.type="button";x.id="b-"+b.kode;x.setAttribute("aria-pressed",String(view==="#"+b.kode));
+    x.onclick=()=>pick("#"+b.kode);li.append(x);bl.append(li);
+  }
+  $("who-row").hidden=$("who-head").hidden=!others().length;
+  if(!others().length){$("who-list").hidden=true;return}
   const q=$("who-q").value.trim().toLowerCase(),u=$("who-list");
   u.textContent="";
   const list=q?others().filter(p=>p.nama.toLowerCase().includes(q)):showAll?others():[];
@@ -560,7 +584,7 @@ function inOrder(list){
 }
 function render(){
   const act=document.activeElement&&document.activeElement.id;
-  const bulan=tab==="bulanan",dl=tab==="deadline",mine=shown(),c=tally(mine,D,today);
+  const bulan=tab==="bulanan",dl=tab==="deadline",mine=shown(),bag=isBag(),stat=bag?stats().filter(t=>t.jenis===tab):mine,c=tally(stat,D,today);
   const cur=bulan?monthOf(D):D,now=bulan?monthOf(today):today,isNow=dl||cur===now;
   $("date").textContent=dl?"Deadline":bulan?fmt(D,{month:"long",year:"numeric"}):fmt(D,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
   try{$("hijri").textContent=bulan?"":(dl?fmt(today,{weekday:"long",day:"numeric",month:"long",year:"numeric"})+" / ":"")+new Intl.DateTimeFormat("id-ID-u-ca-islamic-umalqura",{day:"numeric",month:"long",year:"numeric"}).format(toDate(dl?today:D))}catch(e){}
@@ -573,20 +597,21 @@ function render(){
     $("pct").textContent=c.n?c.pct+"%":"–";
     $("say").textContent=!c.n?(dl?"Belum ada pekerjaan dengan deadline.":"Belum ada pekerjaan"+(isNow?when:" pada "+(bulan?"bulan":"tanggal")+" ini")+"."):
       c.g===c.n?"Alhamdulillah, semua "+c.n+" pekerjaan selesai.":c.g+" dari "+c.n+" pekerjaan selesai"+when+".";
-    $("say2").textContent=!left?"":dl?(c.late?c.late+" pekerjaan sudah lewat deadline.":"Belum ada yang lewat deadline."):
+    if(bag&&!bagPeople(view.slice(1)).length){$("say").textContent="Belum ada anggota di bagian "+bagName(view.slice(1))+".";$("say2").textContent="Pilih bagian untuk anggota di menu Anggota di bawah. Isi menu tetap bisa ditulis sekarang."}
+    else $("say2").textContent=!left?"":dl?(c.late?c.late+" pekerjaan sudah lewat deadline.":"Belum ada yang lewat deadline."):
       cur>now?"Pekerjaan yang belum selesai sebelumnya ikut muncul di sini.":isNow?left+" yang belum selesai akan muncul merah "+(bulan?"bulan depan.":"besok."):left+" belum selesai saat "+span+" itu berakhir.";
   }
   const seg=$("bar").children;
   ["g","y","r"].forEach((k,i)=>seg[i].style.width=(c.n?c[k]/c.n*100:0)+"%");
   $("nr").textContent=c.r;$("ny").textContent=c.y;$("ng").textContent=c.g;
-  $("copy").hidden=!owner;$("copy").disabled=!c.n;
-  drawTabs();drawLookup();drawStrip(mine);
+  $("copy").hidden=!owner||bag;$("copy").disabled=!c.n;
+  drawTabs();drawLookup();drawStrip(stat);
 
-  $("add").hidden=!dl&&cur<now||owner&&view!==myId;
+  $("add").hidden=!dl&&cur<now||owner&&view!==myId&&!bag;
   $("photo-btn").hidden=!canPhoto();
   $("dailybox").hidden=dl;$("dailytext").textContent=bulan?"Ulangi setiap bulan":"Ulangi setiap hari";
   $("duebox").hidden=!dl;$("due").min=today;
-  $("title").placeholder="Tulis atau ucapkan pekerjaan "+(dl?"yang punya deadline":bulan?"bulan "+fmt(D,{month:"long"}):isNow?"hari ini":"untuk "+fmt(D,{weekday:"long",day:"numeric",month:"short"}));
+  $("title").placeholder=bag?"Tulis atau ucapkan pekerjaan "+TABS[tab].toLowerCase()+" untuk bagian "+bagName(view.slice(1)):"Tulis atau ucapkan pekerjaan "+(dl?"yang punya deadline":bulan?"bulan "+fmt(D,{month:"long"}):isNow?"hari ini":"untuk "+fmt(D,{weekday:"long",day:"numeric",month:"short"}));
 
   const ed=open&&$("edit-"+open),ed2=open&&$("editdue-"+open),draft=ed&&{v:ed.value,a:ed.selectionStart,b:ed.selectionEnd,f:document.activeElement===ed,d:ed2&&ed2.value};
   const list=$("list");list.textContent="";
@@ -630,8 +655,9 @@ function submitAdd(){
   const items=rows.map(judul=>({id:Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,"0")).join(""),judul}));
   const jenis=tab,harian=tab!=="deadline"&&$("daily").checked,tanggal=tab==="bulanan"?monthOf(D):D,tenggat=$("due").value;
   if(jenis==="deadline"&&(!tenggat||tenggat<today)){say("Pilih tanggal deadline mulai hari ini.");$("due").focus();return}
+  const bagian=isBag()?view.slice(1):undefined;
   $("title").value="";$("daily").checked=false;hint("Menyimpan…");
-  act("tambah",{tanggal,harian,jenis,tenggat,items}).then(()=>hint("Tersimpan."),()=>{hint("Belum tersimpan. Tulisan dikembalikan ke kolom.");$("title").value=linesOf(rows.join("\n")+"\n"+$("title").value).join("\n");load()});
+  act("tambah",{tanggal,harian,jenis,tenggat,items,bagian}).then(()=>hint("Tersimpan."),()=>{hint("Belum tersimpan. Tulisan dikembalikan ke kolom.");$("title").value=linesOf(rows.join("\n")+"\n"+$("title").value).join("\n");load()});
 }
 $("add").onsubmit=e=>{e.preventDefault();submitAdd()};
 $("title").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();submitAdd()}};
@@ -778,6 +804,7 @@ $("scan-save").onclick=async()=>{
   if(b.length)calls.push({jenis:"bulanan",tanggal:monthOf(today),harian:false,items:b.map(x=>({id:id(),judul:x.judul}))});
   rows.filter(x=>x.jenis==="deadline").forEach(x=>calls.push({jenis:"deadline",tanggal:today,harian:false,tenggat:x.tenggat,items:[{id:id(),judul:x.judul}]}));
   const btn=$("scan-save");btn.disabled=true;btn.textContent="Menyimpan…";
+  const bagian=isBag()?view.slice(1):undefined;calls.forEach(c=>c.bagian=bagian);
   let done=0;
   try{
     for(const c of calls){await act("tambah",c);done++}
@@ -820,6 +847,9 @@ function drawTeam(arr){
   for(const a of arr){
     const li=el("li","member");li.append(el("span","",a.nama+(a.peran==="pemilik"?" (pemilik)":"")));
     if(a.peran!=="pemilik"){
+      const sel=bagSelect(a.bagian);sel.id="bg-"+a.id;sel.setAttribute("aria-label","Bagian "+a.nama);
+      sel.onchange=()=>act("aturBagian",{id:a.id,bagian:sel.value}).then(team,()=>team());
+      li.append(sel);
       const x=el("div","ctl"),p=el("button","btn","PIN baru"),h=el("button","btn",confirmId===a.id?"Ya, keluarkan":"Keluarkan");
       p.type=h.type="button";p.id="p-"+a.id;h.id="h-"+a.id;
       p.onclick=()=>act("resetPin",{id:a.id}).then(showPin,()=>{});
@@ -829,11 +859,16 @@ function drawTeam(arr){
     u.append(li);
   }
 }
+function bagSelect(v){
+  const s=el("select");s.append(Object.assign(el("option","","Belum ada bagian"),{value:""}));
+  for(const b of bagians)s.append(Object.assign(el("option","",b.nama),{value:b.kode}));
+  s.value=v||"";return s;
+}
 const team=()=>act("anggota").then(r=>drawTeam(r.anggota),()=>{});
-$("team").ontoggle=()=>{if($("team").open&&owner){confirmId=null;team()}};
+$("team").ontoggle=()=>{if($("team").open&&owner){confirmId=null;const m=$("mbag"),v=m.value,n=bagSelect(v);n.id="mbag";n.setAttribute("aria-label","Bagian anggota baru");m.replaceWith(n);team()}};
 $("addmember").onsubmit=e=>{
   e.preventDefault();
-  act("tambahAnggota",{nama:$("mname").value}).then(r=>{$("mname").value="";showPin(r);return team()},()=>{});
+  act("tambahAnggota",{nama:$("mname").value,bagian:$("mbag").value}).then(r=>{$("mname").value="";showPin(r);return team()},()=>{});
 };
 $("changepin").onsubmit=e=>{
   e.preventDefault();$("pinmsg").textContent="Menyimpan…";
