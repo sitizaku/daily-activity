@@ -172,6 +172,9 @@ footer .group{margin-top:12px}
 .member{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;overflow-wrap:anywhere}
 .member .ctl{flex:0 1 auto}
 #pinout{margin-top:12px;font-weight:600}
+.who-st{flex:1 1 100%;display:grid;gap:6px}
+.who-row{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:6px 0 0;border-top:1px solid var(--line)}
+.who-n{font-weight:600;font-size:14px}
 .task.tpl{background:var(--surface);border:1px solid var(--line)}
 .lookup h2{font-size:15px}
 .member select,.panel select{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:0 8px;font:inherit;max-width:100%}
@@ -412,8 +415,23 @@ function setStatus(t,s){
   t.last[day]=me;render();
   act("status",{id:t.id,tanggal:day,status:s}).catch(()=>load());
 }
+function segFor(t,key,label){
+  const seg=el("div","seg"),s=statusOn(t,key);
+  seg.setAttribute("role","group");seg.setAttribute("aria-label","Status: "+label);
+  for(const k of["r","y","g"]){
+    const b=el("button",k,LABEL[k]);b.type="button";b.id="s-"+k+"-"+t.id;
+    b.setAttribute("aria-pressed",String(k===s));b.disabled=t.jenis!=="deadline"&&key>keyFor(t,today);
+    b.onclick=()=>{if(statusOn(t,key)!==k)setStatus(t,k)};
+    seg.append(b);
+  }
+  return seg;
+}
 function taskNode(t,no){
-  const key=keyFor(t,D),s=statusOn(t,key),li=el("li",t.tpl?"task tpl":"task "+s),tx=el("div","txt");
+  const key=keyFor(t,D),s=statusOn(t,key),tx=el("div","txt");
+  // Menu bagian: warna baris dari status anggota bagian itu. Semua selesai hijau, sebagian kuning, belum merah.
+  const inst=t.tpl?tasks.filter(x=>!x.tpl&&x.bag===t.bag&&x.id.split("~")[0]===t.id):[];
+  const ss=inst.map(x=>statusOn(x,keyFor(x,D))),agg=!ss.length?"":ss.every(x=>x==="g")?"g":ss.some(x=>x!=="r")?"y":"r";
+  const li=el("li",t.tpl?"task "+(agg||"tpl"):"task "+s);
   li.append(el("span","no",no+"."));
   const [judul,inti]=splitTitle(t.title);
   tx.append(el("div","t",judul));
@@ -439,21 +457,15 @@ function taskNode(t,no){
       if(t.proc[shift(key,-1)]&&s==="r")info.push("Kemarin sedang proses.");
     }
   }
-  if(t.tpl){const n=bagPeople(t.bag).length;info.unshift(n?"Untuk "+n+" anggota bagian "+bagName(t.bag)+".":"Belum ada anggota di bagian ini.")}
+  if(t.tpl){const n=inst.length,g=ss.filter(x=>x==="g").length;info.unshift(!n?"Belum ada anggota di bagian ini. Pilih bagian anggota di menu Anggota.":n===1?"Dikerjakan "+nameOf(inst[0].who)+".":"Selesai "+g+" dari "+n+" anggota.")}
   else if(t.bag)info.unshift(owner?"Tugas bagian "+bagName(t.bag)+".":"Tugas bagian "+(myBag||"Anda")+", dari pimpinan.");
   else if(t.shared)info.unshift(owner?"Pekerjaan bersama semua anggota.":"Dari pimpinan.");
   if(!t.tpl&&t.last[key]&&s!=="r")info.push((s==="g"?"Selesai":"Proses")+" ditandai "+t.last[key]+".");
   if(info.length)tx.append(el("small","",info.join(" ")));
   li.append(tx);
-  const ctl=el("div","ctl"),seg=el("div","seg");
-  seg.setAttribute("role","group");seg.setAttribute("aria-label","Status: "+t.title);
-  for(const k of["r","y","g"]){
-    const b=el("button",k,LABEL[k]);b.type="button";b.id="s-"+k+"-"+t.id;
-    b.setAttribute("aria-pressed",String(k===s));b.disabled=t.jenis!=="deadline"&&key>keyFor(t,today);
-    b.onclick=()=>{if(statusOn(t,key)!==k)setStatus(t,k)};
-    seg.append(b);
-  }
-  if(!t.tpl)ctl.append(seg);
+  const ctl=el("div","ctl");
+  if(!t.tpl)ctl.append(segFor(t,key,t.title));
+  else if(inst.length===1)ctl.append(segFor(inst[0],keyFor(inst[0],D),t.title));
   if(owner||t.who===myId&&!t.shared){
     const m=el("button","more","Ubah");m.type="button";m.id="m-"+t.id;
     m.setAttribute("aria-expanded",String(open===t.id));
@@ -468,6 +480,11 @@ function taskNode(t,no){
     ctl.append(x);
   }
   li.append(ctl);
+  if(inst.length>1){
+    const box=el("div","who-st");
+    inst.forEach(x=>{const row=el("div","who-row "+statusOn(x,keyFor(x,D)));row.append(el("span","who-n",nameOf(x.who)),segFor(x,keyFor(x,D),nameOf(x.who)+": "+splitTitle(t.title)[0]));box.append(row)});
+    li.append(box);
+  }
   if(open===t.id){
     const p=el("div","panel");
     if(mode==="edit"){
