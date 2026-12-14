@@ -785,7 +785,9 @@ async function readPhoto(file){
   try{
     const gambar=await shrink(file).catch(()=>{throw{pesan:"Foto tidak bisa dibuka. Coba foto ulang."}});
     const r=await send("foto",{gambar,mime:"image/jpeg"});
-    const items=(r&&r.items||[]).map(x=>({judul:x.judul,jenis:x.jenis,tenggat:x.tenggat||""}));
+    // Di tab Deadline semua hasil foto menjadi deadline. Tanpa tanggal di foto: pakai tanggal pilihan, atau akhir bulan ini.
+    const eom=shift(shiftMonth(today,1),-1),dl0=tab==="deadline"?($("due").value>=today?$("due").value:eom):"";
+    const items=(r&&r.items||[]).map(x=>tab==="deadline"?{judul:x.judul,jenis:"deadline",tenggat:x.tenggat&&x.tenggat>=today?x.tenggat:dl0}:{judul:x.judul,jenis:x.jenis,tenggat:x.tenggat||""});
     if(!items.length){hint("Tidak ada pekerjaan yang terbaca. Foto lebih dekat dan terang, lalu coba lagi.");return}
     scan=items;drawScan();hint("Periksa hasil foto, perbaiki jika perlu, lalu tekan Simpan semua.");
     $("scan").scrollIntoView({block:"start",behavior:"smooth"});
@@ -804,7 +806,7 @@ function drawScan(){
     const li=el("li","scanrow"+(x.jenis==="deadline"&&!x.tenggat?" bad":"")),t=el("input","field"),s=el("select"),d=el("input","field date"),del=el("button","x","×");
     t.value=x.judul;t.maxLength=500;t.id="scan-t-"+i;t.setAttribute("aria-label","Pekerjaan nomor "+(i+1));t.oninput=()=>{x.judul=t.value};
     for(const k in JENIS){const o=el("option","",JENIS[k]);o.value=k;s.append(o)}
-    s.value=x.jenis;s.id="scan-j-"+i;s.setAttribute("aria-label","Jenis pekerjaan nomor "+(i+1));s.onchange=()=>{x.jenis=s.value;drawScan()};
+    s.value=x.jenis;s.id="scan-j-"+i;s.setAttribute("aria-label","Jenis pekerjaan nomor "+(i+1));s.onchange=()=>{x.jenis=s.value;if(x.jenis==="deadline"&&!x.tenggat)x.tenggat=shift(shiftMonth(today,1),-1);drawScan()};
     d.type="date";d.min=today;d.value=x.tenggat;d.id="scan-d-"+i;d.hidden=x.jenis!=="deadline";d.setAttribute("aria-label","Tanggal deadline nomor "+(i+1));d.oninput=()=>{x.tenggat=d.value;li.classList.toggle("bad",!d.value)};
     del.type="button";del.setAttribute("aria-label","Buang nomor "+(i+1));del.onclick=()=>{scan.splice(i,1);drawScan()};
     li.append(el("span","no",(i+1)+"."),t,s,d,del);u.append(li);
