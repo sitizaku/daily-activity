@@ -399,17 +399,18 @@ function take(s){
   render();hintIfIdle();urgCek();
 }
 /* ---------- Alarm ambulans: kunjungan URGENT dari SEMESTA SISTEM ---------- */
-// Pekerjaan berjudul "🚑 URGENT" yang belum Selesai (hijau) membunyikan sirene tiap 1 menit selama halaman terbuka.
+// Pekerjaan berjudul "🚑 URGENT" membunyikan sirene tiap 1 menit selama halaman terbuka.
+// Klik Selesai oleh SBM TIDAK mematikan alarm: alarm baru berhenti setelah BM menandai "sudah ditangani" di Semesta (judul kehilangan tanda 🚑 URGENT).
 const URG={ctx:null,diam:0,kenal:new Set(),list:[]};
 function urgSirene(){try{const C=URG.ctx||(URG.ctx=new(window.AudioContext||window.webkitAudioContext)());if(C.state!=="running")C.resume().catch(()=>{});
   const o=C.createOscillator(),g=C.createGain(),t=C.currentTime+.05;o.type="square";g.gain.setValueAtTime(.12,t);o.connect(g).connect(C.destination);for(let i=0;i<14;i++)o.frequency.setValueAtTime(i%2?770:960,t+i*.45);o.start(t);o.stop(t+14*.45);
   if(navigator.userActivation&&navigator.userActivation.hasBeenActive&&navigator.vibrate)navigator.vibrate([700,250,700,250,700])}catch(e){}}
 function urgCek(){
-  URG.list=tasks.filter(t=>t.title.startsWith("🚑 URGENT")&&(!t.jenis||t.jenis==="harian")&&statusOn(t,t.date)!=="g");
+  URG.list=tasks.filter(t=>t.title.startsWith("🚑 URGENT")&&(!t.jenis||t.jenis==="harian"));
   let b=$("urg");if(!URG.list.length){if(b)b.remove();return}
   if(!b){b=el("div");b.id="urg";b.setAttribute("role","alert");document.body.append(b);
     b.onclick=e=>{if(e.target.dataset.u==="lihat"){const t=URG.list[0];if(t){if(owner&&people.some(p=>p.id===t.who))view=t.who;tab="harian";go(t.date)}}if(e.target.dataset.u==="diam"){URG.diam=Date.now()+6e5;urgCek();setTimeout(urgCek,6e5+500)}}}
-  b.classList.toggle("kecil",Date.now()<URG.diam);b.textContent="";b.append(el("b","","🚑 URGENT ("+URG.list.length+") belum selesai"));
+  b.classList.toggle("kecil",Date.now()<URG.diam);b.textContent="";b.append(el("b","","🚑 URGENT ("+URG.list.length+") — alarm berhenti setelah BM menandai sudah ditangani di Semesta"));
   URG.list.slice(0,3).forEach(t=>{const[j,i]=splitTitle(t.title);b.append(el("div","",j.replace("🚑 URGENT · ","")+(i?" — "+i:"")))});
   const l=el("button","","Lihat");l.dataset.u="lihat";b.append(l);if(Date.now()>=URG.diam){const d=el("button","","🔇 Diam 10 menit");d.dataset.u="diam";b.append(d)}
   let baru=false;URG.list.forEach(t=>{if(!URG.kenal.has(t.id)){URG.kenal.add(t.id);baru=true}});if(baru&&Date.now()>URG.diam)urgSirene();
