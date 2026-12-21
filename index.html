@@ -184,6 +184,9 @@ footer .group{margin-top:12px}
 .lookup h2{font-size:15px}
 .member select,.panel select{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:0 8px;font:inherit;max-width:100%}
 .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
+#urg{position:fixed;left:8px;right:8px;top:8px;z-index:99;background:#b71c1c;color:#fff;border-radius:12px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.45);animation:urgK 1s steps(2) infinite;max-height:45vh;overflow:auto;font-size:15px}
+#urg.kecil{top:auto;bottom:8px;font-size:13px;max-height:30vh}#urg button{background:#fff;color:#b71c1c;border:0;border-radius:8px;padding:8px 12px;font-weight:700;margin:8px 8px 0 0;font-size:14px}
+@keyframes urgK{50%{background:#ff1744}}
 </style>
 </head>
 <body>
@@ -393,8 +396,26 @@ function take(s){
   if(!owner||!view||!(people.some(p=>p.id===view)||bagians.some(b=>"#"+b.kode===view)))view=myId;
  ready=true;
   $("login").hidden=true;$("app").hidden=false;$("who").textContent="Masuk sebagai "+me+(myBag?", bagian "+myBag:"");$("team").hidden=!owner;
-  render();hintIfIdle();
+  render();hintIfIdle();urgCek();
 }
+/* ---------- Alarm ambulans: kunjungan URGENT dari SEMESTA SISTEM ---------- */
+// Pekerjaan berjudul "🚑 URGENT" yang belum Selesai (hijau) membunyikan sirene tiap 1 menit selama halaman terbuka.
+const URG={ctx:null,diam:0,kenal:new Set(),list:[]};
+function urgSirene(){try{const C=URG.ctx||(URG.ctx=new(window.AudioContext||window.webkitAudioContext)());if(C.state!=="running")C.resume().catch(()=>{});
+  const o=C.createOscillator(),g=C.createGain(),t=C.currentTime+.05;o.type="square";g.gain.setValueAtTime(.12,t);o.connect(g).connect(C.destination);for(let i=0;i<14;i++)o.frequency.setValueAtTime(i%2?770:960,t+i*.45);o.start(t);o.stop(t+14*.45);
+  if(navigator.userActivation&&navigator.userActivation.hasBeenActive&&navigator.vibrate)navigator.vibrate([700,250,700,250,700])}catch(e){}}
+function urgCek(){
+  URG.list=tasks.filter(t=>t.title.startsWith("🚑 URGENT")&&(!t.jenis||t.jenis==="harian")&&statusOn(t,t.date)!=="g");
+  let b=$("urg");if(!URG.list.length){if(b)b.remove();return}
+  if(!b){b=el("div");b.id="urg";b.setAttribute("role","alert");document.body.append(b);
+    b.onclick=e=>{if(e.target.dataset.u==="lihat"){const t=URG.list[0];if(t){if(owner&&people.some(p=>p.id===t.who))view=t.who;tab="harian";go(t.date)}}if(e.target.dataset.u==="diam"){URG.diam=Date.now()+6e5;urgCek();setTimeout(urgCek,6e5+500)}}}
+  b.classList.toggle("kecil",Date.now()<URG.diam);b.textContent="";b.append(el("b","","🚑 URGENT ("+URG.list.length+") belum selesai"));
+  URG.list.slice(0,3).forEach(t=>{const[j,i]=splitTitle(t.title);b.append(el("div","",j.replace("🚑 URGENT · ","")+(i?" — "+i:"")))});
+  const l=el("button","","Lihat");l.dataset.u="lihat";b.append(l);if(Date.now()>=URG.diam){const d=el("button","","🔇 Diam 10 menit");d.dataset.u="diam";b.append(d)}
+  let baru=false;URG.list.forEach(t=>{if(!URG.kenal.has(t.id)){URG.kenal.add(t.id);baru=true}});if(baru&&Date.now()>URG.diam)urgSirene();
+}
+setInterval(()=>{if(URG.list.length&&Date.now()>URG.diam)urgSirene()},60000);
+["pointerdown","keydown"].forEach(n=>document.addEventListener(n,()=>{if(URG.ctx&&URG.ctx.state!=="running")URG.ctx.resume().catch(()=>{})},true));
 async function load(){
   if(!token||busy)return;
   const e0=epoch;
@@ -406,7 +427,7 @@ async function load(){
   }
 }
 function logout(msg){
-  keep(null);ready=false;owner=false;tasks=[];people=[];bagians=[];myBag="";view="";showAll=false;$("who-q").value="";open=null;$("list").textContent="";$("who-list").textContent="";$("viewing").hidden=true;$("lookup").hidden=true;scan=null;$("scan").hidden=true;epoch++;
+  URG.list=[];if($("urg"))$("urg").remove();keep(null);ready=false;owner=false;tasks=[];people=[];bagians=[];myBag="";view="";showAll=false;$("who-q").value="";open=null;$("list").textContent="";$("who-list").textContent="";$("viewing").hidden=true;$("lookup").hidden=true;scan=null;$("scan").hidden=true;epoch++;
   if(speech&&listening)stopMic();
   $("app").hidden=true;$("loading").hidden=true;$("login").hidden=false;$("teamlist").textContent="";$("pinout").hidden=true;$("pin").value="";hidePins();
   $("loginmsg").textContent=msg||"";$("title").value="";$("copybox").hidden=true;$("copybox").value="";
